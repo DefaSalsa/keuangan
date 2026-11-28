@@ -267,7 +267,7 @@
 
   function buildScreens() {
     S[0].innerHTML =
-      '<div class="flex gap-3 pt-1">' + summaryCard('Hutang', 'd_owe', 'text-neg', 'fa-arrow-up-right-from-square', 0) + summaryCard('Piutang', 'd_owed', 'text-pos', 'fa-arrow-down-to-bracket', 1) + '</div>' +
+      '<div class="flex gap-3 pt-1">' + summaryCard('Hutang', 'd_owe', 'text-neg', 'fa-arrow-up-right-from-square', 0) + summaryCard('Piutang', 'd_owed', 'text-pos', 'fa-hand-holding-dollar', 1) + '</div>' +
       '<div id="d_filter" class="relative mt-4 flex rounded-2xl border border-line bg-surface p-1">' +
       '<div id="d_fp" class="absolute bottom-1 left-1 top-1 w-[calc((100%-8px)/3)] rounded-xl bg-brand shadow-lg shadow-brand/30 transition-transform duration-300" style="transition-timing-function:cubic-bezier(.3,1.25,.45,1)"></div>' +
       ['Semua', 'Hutang', 'Piutang'].map(function (t, i) {
@@ -705,8 +705,8 @@
     var today = C.today === d;
     var cls = sel ? 'border border-transparent text-white' : (list.length ? 'border border-line' : (today ? 'border border-brand' : 'border border-transparent'));
     // Setor dan tarik di hari yang sama ditampilkan terpisah (+ dan -), bukan dijumlahkan.
-    var amt = (dIn > 0 ? '<span class="mt-0.5 text-[9px] font-bold ' + (sel ? 'rounded bg-black/40 px-1 text-pos' : 'text-pos') + '">' + shortRp(dIn) + '</span>' : '') +
-      (dOut > 0 ? '<span class="' + (dIn > 0 ? '' : 'mt-0.5 ') + 'text-[9px] font-bold ' + (sel ? 'rounded bg-black/40 px-1 text-neg' : 'text-neg') + '">' + shortRp(-dOut) + '</span>' : '');
+    var amt = (dIn > 0 ? '<span class="mt-0.5 text-[9px] font-bold ' + (sel ? 'text-pos' : 'text-pos') + '">' + shortRp(dIn) + '</span>' : '') +
+      (dOut > 0 ? '<span class="' + (dIn > 0 ? '' : 'mt-0.5 ') + 'text-[9px] font-bold ' + (sel ? 'text-neg' : 'text-neg') + '">' + shortRp(-dOut) + '</span>' : '');
     return '<button data-d="' + d + '" class="press relative z-10 flex h-[52px] flex-col items-center justify-center rounded-xl text-[13px] font-semibold leading-none ' + cls + '"><span>' + d + '</span>' + amt + '</button>';
   }
 
