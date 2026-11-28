@@ -575,7 +575,7 @@
     var g = goalById(gid); if (!g) return;
     var seg, tg;
     var html = '<p class="-mt-2 mb-3 text-[13px] text-mute">' + DAYS_FULL[new Date(ts).getDay()] + ', ' + dateId(ts) + ' • terkumpul ' + rp(saved(g)) + ' dari ' + rp(g.target) + '</p>' +
-      fieldHtml('f_amt', 'fa-coins', 'Jumlah (Rp)', { money: true }) + fieldHtml('f_note', 'fa-note-sticky', 'Catatan (opsional)') +
+      fieldHtml('f_amt', 'fa-coins', 'Jumlah (Rp)', { money: true }) + '<div id="f_sug" class="-mt-1 mb-3 flex flex-wrap gap-2"></div>' + fieldHtml('f_note', 'fa-note-sticky', 'Catatan (opsional)') +
       segHtml('f_type', '<i class="fa-solid fa-circle-plus mr-1.5"></i>Setor', '<i class="fa-solid fa-circle-minus mr-1.5"></i>Tarik', '#2ECC71', '#FF5252') +
       toggleHtml('f_cash', 'Ambil dari uang tunai', '');
     function back() { setTimeout(function () { historySheet(gid); }, 240); }
@@ -597,7 +597,23 @@
       } }
     ], function (sh) {
       moneyBind($('#f_amt', sh.el));
+      function suggest(v) {
+        var list = [];
+        if (v === 0) {
+          if (g.daily > 0) list.push(['Per hari', g.daily]);
+          var left = g.target - saved(g);
+          if (left > 0) list.push(['Sisa target', left]);
+        } else if (saved(g) > 0) list.push(['Semua saldo', saved(g)]);
+        var box = $('#f_sug', sh.el);
+        box.innerHTML = list.map(function (x, i) {
+          return '<button type="button" data-s="' + i + '" class="press rounded-full border border-brand/50 bg-brand/10 px-3 py-1.5 text-[12px] font-semibold text-brandlt">' + rp(x[1]) + '</button>';
+        }).join('');
+        $$('button[data-s]', box).forEach(function (b) {
+          b.addEventListener('click', function () { $('#f_amt', sh.el).value = dots(list[+b.getAttribute('data-s')][1]); });
+        });
+      }
       seg = segInit(sh.el, 'f_type', function (v) {
+        suggest(v);
         if (!tg) return;
         tg.sub(v === 0 ? 'Uang tunai berkurang sebesar setoran, riwayat dicatat otomatis.' : 'Uang tunai bertambah sebesar penarikan, riwayat dicatat otomatis.');
         $('#f_cash p', sh.el).textContent = v === 0 ? 'Ambil dari uang tunai' : 'Masukkan ke uang tunai';
@@ -689,8 +705,8 @@
     var today = C.today === d;
     var cls = sel ? 'border border-transparent text-white' : (list.length ? 'border border-line' : (today ? 'border border-brand' : 'border border-transparent'));
     // Setor dan tarik di hari yang sama ditampilkan terpisah (+ dan -), bukan dijumlahkan.
-    var amt = (dIn > 0 ? '<span class="mt-0.5 text-[9px] font-bold ' + (sel ? 'text-white' : 'text-pos') + '">' + shortRp(dIn) + '</span>' : '') +
-      (dOut > 0 ? '<span class="' + (dIn > 0 ? '' : 'mt-0.5 ') + 'text-[9px] font-bold ' + (sel ? 'text-white' : 'text-neg') + '">' + shortRp(-dOut) + '</span>' : '');
+    var amt = (dIn > 0 ? '<span class="mt-0.5 text-[9px] font-bold ' + (sel ? 'rounded bg-black/40 px-1 text-pos' : 'text-pos') + '">' + shortRp(dIn) + '</span>' : '') +
+      (dOut > 0 ? '<span class="' + (dIn > 0 ? '' : 'mt-0.5 ') + 'text-[9px] font-bold ' + (sel ? 'rounded bg-black/40 px-1 text-neg' : 'text-neg') + '">' + shortRp(-dOut) + '</span>' : '');
     return '<button data-d="' + d + '" class="press relative z-10 flex h-[52px] flex-col items-center justify-center rounded-xl text-[13px] font-semibold leading-none ' + cls + '"><span>' + d + '</span>' + amt + '</button>';
   }
 
