@@ -450,9 +450,9 @@
   }
 
   /** Catatan otomatis di riwayat uang tunai. delta > 0 uang masuk, < 0 uang keluar. */
-  function logCash(delta, note) {
+  function logCash(delta, note, at) {
     var now = Date.now();
-    var e = { id: now, amount: delta, note: note, at: now };
+    var e = { id: now, amount: delta, note: note, at: at || now };
     var ok = call(function () { return N.upsertCash(JSON.stringify(e)); });
     if (ok) renderCash();
     return ok;
@@ -560,9 +560,7 @@
   function goalOptions(id) {
     var g = goalById(id); if (!g) return;
     optionsSheet(g.name, rp(saved(g)) + ' dari ' + rp(g.target), [
-      { icon: 'fa-circle-plus', label: 'Setor', fn: function () { amountForm(g, true); } },
-      { icon: 'fa-circle-minus', label: 'Tarik', fn: function () { amountForm(g, false); } },
-      { icon: 'fa-clock-rotate-left', label: 'Riwayat', fn: function () { historySheet(g.id); } },
+      { icon: 'fa-eye', label: 'Lihat', fn: function () { historySheet(g.id); } },
       { icon: 'fa-pen', label: 'Ubah', fn: function () { goalForm(g); } },
       { icon: 'fa-trash', label: 'Hapus', danger: true, fn: function () {
         confirmSheet('Hapus tujuan?', g.name + ' • terkumpul ' + rp(saved(g)) + '. Riwayat setoran ikut terhapus.', 'Hapus', function () {
@@ -572,28 +570,41 @@
     ]);
   }
 
-  function amountForm(g, deposit) {
-    var html = '<p class="-mt-2 mb-3 text-[13px] text-mute">Terkumpul ' + rp(saved(g)) + ' dari ' + rp(g.target) + '</p>' +
+  /** Setor atau tarik untuk satu tanggal (dibuka dari kalender riwayat). Pilihannya seperti uang masuk/keluar di Tunai. */
+  function entryAddForm(gid, ts) {
+    var g = goalById(gid); if (!g) return;
+    var seg, tg;
+    var html = '<p class="-mt-2 mb-3 text-[13px] text-mute">' + DAYS_FULL[new Date(ts).getDay()] + ', ' + dateId(ts) + ' • terkumpul ' + rp(saved(g)) + ' dari ' + rp(g.target) + '</p>' +
       fieldHtml('f_amt', 'fa-coins', 'Jumlah (Rp)', { money: true }) + fieldHtml('f_note', 'fa-note-sticky', 'Catatan (opsional)') +
-      toggleHtml('f_cash', deposit ? 'Ambil dari uang tunai' : 'Masukkan ke uang tunai',
-        deposit ? 'Uang tunai berkurang sebesar setoran, riwayat dicatat otomatis.' : 'Uang tunai bertambah sebesar penarikan, riwayat dicatat otomatis.');
-    var tg;
-    openSheet((deposit ? 'Setor ke ' : 'Tarik dari ') + g.name, html, [
-      { label: 'Batal', kind: 'ghost' },
-      { label: deposit ? 'Setor' : 'Tarik', kind: 'primary', fn: function (sh) {
+      segHtml('f_type', '<i class="fa-solid fa-circle-plus mr-1.5"></i>Setor', '<i class="fa-solid fa-circle-minus mr-1.5"></i>Tarik', '#2ECC71', '#FF5252') +
+      toggleHtml('f_cash', 'Ambil dari uang tunai', '');
+    function back() { setTimeout(function () { historySheet(gid); }, 240); }
+    openSheet('Setor / tarik • ' + g.name, html, [
+      { label: 'Batal', kind: 'ghost', fn: function () { back(); } },
+      { label: 'Simpan', kind: 'primary', fn: function (sh) {
         clearErr(sh);
-        var a = num(val(sh, 'f_amt'));
+        var deposit = seg.get() === 0, a = num(val(sh, 'f_amt'));
         if (a <= 0) return fieldErr(sh, 'f_amt', 'Masukkan jumlah yang valid');
         if (!deposit && a > saved(g)) return fieldErr(sh, 'f_amt', 'Melebihi saldo tujuan ini');
         var useCash = tg.get();
         if (useCash && deposit && cashTotal() < a) return fieldErr(sh, 'f_amt', 'Saldo tunai tidak cukup (' + rp(cashTotal()) + '). Matikan pilihan uang tunai atau tambah tunai dulu.');
         var was = reached(g);
-        var n = Object.assign({}, g, { history: g.history.concat([{ amount: deposit ? a : -a, note: val(sh, 'f_note').trim(), at: Date.now() }]) });
+        var n = Object.assign({}, g, { history: g.history.concat([{ amount: deposit ? a : -a, note: val(sh, 'f_note').trim(), at: ts }]) });
         if (!saveGoal(n, was)) return false;
-        if (useCash) logCash(deposit ? -a : a, (deposit ? 'Setor ke tabungan ' : 'Tarik dari tabungan ') + g.name);
+        if (useCash) logCash(deposit ? -a : a, (deposit ? 'Setor ke tabungan ' : 'Tarik dari tabungan ') + g.name, ts);
         if (!reached(n) || was) toast((deposit ? 'Setoran dicatat' : 'Penarikan dicatat') + (useCash ? ', uang tunai ikut dicatat' : ''));
+        back();
       } }
-    ], function (sh) { moneyBind($('#f_amt', sh.el)); tg = toggleInit(sh, 'f_cash', true); });
+    ], function (sh) {
+      moneyBind($('#f_amt', sh.el));
+      seg = segInit(sh.el, 'f_type', function (v) {
+        if (!tg) return;
+        tg.sub(v === 0 ? 'Uang tunai berkurang sebesar setoran, riwayat dicatat otomatis.' : 'Uang tunai bertambah sebesar penarikan, riwayat dicatat otomatis.');
+        $('#f_cash p', sh.el).textContent = v === 0 ? 'Ambil dari uang tunai' : 'Masukkan ke uang tunai';
+      });
+      tg = toggleInit(sh, 'f_cash', true);
+      seg.set(0);
+    });
   }
 
   var GOAL_ICONS = ['bullseye', 'piggy-bank', 'plane', 'umbrella-beach', 'house', 'car', 'motorcycle', 'mobile-screen', 'laptop', 'graduation-cap', 'ring', 'baby',
@@ -671,6 +682,28 @@
     }).join('') + '</div>';
   }
 
+  function cellHtml(d, sel) {
+    var H = ui.hist, C = H.cal, list = C.byDay[d] || [];
+    var dIn = sum(list.filter(function (e) { return e.h.amount > 0; }), function (e) { return e.h.amount; });
+    var dOut = sum(list.filter(function (e) { return e.h.amount < 0; }), function (e) { return -e.h.amount; });
+    var today = C.today === d;
+    var cls = sel ? 'border border-transparent text-white' : (list.length ? 'border border-line' : (today ? 'border border-brand' : 'border border-transparent'));
+    // Setor dan tarik di hari yang sama ditampilkan terpisah (+ dan -), bukan dijumlahkan.
+    var amt = (dIn > 0 ? '<span class="mt-0.5 text-[9px] font-bold ' + (sel ? 'text-white' : 'text-pos') + '">' + shortRp(dIn) + '</span>' : '') +
+      (dOut > 0 ? '<span class="' + (dIn > 0 ? '' : 'mt-0.5 ') + 'text-[9px] font-bold ' + (sel ? 'text-white' : 'text-neg') + '">' + shortRp(-dOut) + '</span>' : '');
+    return '<button data-d="' + d + '" class="press relative z-10 flex h-[52px] flex-col items-center justify-center rounded-xl text-[13px] font-semibold leading-none ' + cls + '"><span>' + d + '</span>' + amt + '</button>';
+  }
+
+  /** Bagian bawah kalender: tanggal terpilih, tombol setor/tarik, dan catatannya. */
+  function dayHtml() {
+    var H = ui.hist, C = H.cal;
+    var dayRows = (C.byDay[H.day] || []).slice().sort(function (a, b) { return b.h.at - a.h.at; });
+    return '<div class="mb-2 mt-4 flex items-center"><p class="flex-1 text-[13px] font-bold text-mute">' + DAYS_FULL[new Date(H.y, H.m, H.day).getDay()] + ', ' + H.day + ' ' + MONTHS[H.m] + ' ' + H.y + '</p>' +
+      '<button data-add class="press flex items-center gap-1.5 rounded-full bg-brand px-3.5 py-2 text-[12px] font-bold text-white shadow-lg shadow-brand/30"><i class="fa-solid fa-plus"></i>Setor / Tarik</button></div>' +
+      (dayRows.length ? entryRows(dayRows) + '<p class="mt-3 text-center text-[12px] text-mute">Ketuk entri untuk mengubah atau menghapus</p>'
+        : '<p class="py-4 text-center text-[13px] text-mute">Tidak ada catatan di tanggal ini.</p>');
+  }
+
   function calendarHtml(entries) {
     var H = ui.hist, y = H.y, m = H.m, now = new Date();
     var daysIn = new Date(y, m + 1, 0).getDate();
@@ -683,9 +716,10 @@
         if (e.h.amount >= 0) mIn += e.h.amount; else mOut -= e.h.amount;
       }
     });
+    H.cal = { byDay: byDay, today: (now.getFullYear() === y && now.getMonth() === m) ? now.getDate() : 0 };
     if (H.day == null || H.day > daysIn) {
       var withData = Object.keys(byDay).map(Number).sort(function (a, b) { return a - b; });
-      H.day = (now.getFullYear() === y && now.getMonth() === m) ? now.getDate() : (withData.length ? withData[withData.length - 1] : 1);
+      H.day = H.cal.today || (withData.length ? withData[withData.length - 1] : 1);
     }
     var html = '<div class="mb-3 flex items-center">' +
       '<button data-nav="-1" aria-label="Bulan sebelumnya" class="press flex h-10 w-10 items-center justify-center rounded-full border border-line bg-surface text-[13px] text-note"><i class="fa-solid fa-chevron-left"></i></button>' +
@@ -693,21 +727,13 @@
       '<button data-nav="1" aria-label="Bulan berikutnya" class="press flex h-10 w-10 items-center justify-center rounded-full border border-line bg-surface text-[13px] text-note"><i class="fa-solid fa-chevron-right"></i></button></div>' +
       '<div class="mb-1 grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-mute">' +
       ['Ahd', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map(function (d) { return '<span>' + d + '</span>'; }).join('') + '</div>' +
-      '<div class="grid grid-cols-7 gap-1">';
+      '<div id="cal_grid" class="relative grid grid-cols-7 gap-1">' +
+      '<div id="cal_sel" class="pointer-events-none absolute left-0 top-0 z-0 rounded-xl bg-brand shadow-lg shadow-brand/40" style="width:0;height:0"></div>';
     for (var i = 0; i < lead; i++) html += '<span></span>';
-    for (var d = 1; d <= daysIn; d++) {
-      var list = byDay[d] || [], net = sum(list, function (e) { return e.h.amount; });
-      var sel = d === H.day, today = now.getFullYear() === y && now.getMonth() === m && now.getDate() === d;
-      var cls = sel ? 'bg-brand text-white' : (list.length ? 'border border-line bg-surface' : (today ? 'border border-brand' : ''));
-      var amt = list.length ? '<span class="mt-0.5 text-[9px] font-bold ' + (sel ? 'text-white' : (net >= 0 ? 'text-pos' : 'text-neg')) + '">' + shortRp(net) + '</span>' : '';
-      html += '<button data-d="' + d + '" class="press flex h-[52px] flex-col items-center justify-center rounded-xl text-[13px] font-semibold leading-none ' + cls + '"><span>' + d + '</span>' + amt + '</button>';
-    }
+    for (var d = 1; d <= daysIn; d++) html += cellHtml(d, d === H.day);
     html += '</div>' +
-      '<p class="mt-3 flex items-center justify-center gap-3 text-[12px] font-semibold"><span class="text-pos">Setor ' + rp(mIn) + '</span><span class="text-mute">•</span><span class="text-neg">Tarik ' + rp(mOut) + '</span></p>';
-    var dayRows = (byDay[H.day] || []).slice().sort(function (a, b) { return b.h.at - a.h.at; });
-    html += '<p class="mb-2 mt-4 text-[13px] font-bold text-mute">' + DAYS_FULL[new Date(y, m, H.day).getDay()] + ', ' + H.day + ' ' + MONTHS[m] + ' ' + y + '</p>' +
-      (dayRows.length ? entryRows(dayRows) + '<p class="mt-3 text-center text-[12px] text-mute">Ketuk entri untuk mengubah atau menghapus</p>'
-        : '<p class="py-4 text-center text-[13px] text-mute">Tidak ada catatan di tanggal ini.</p>');
+      '<p class="mt-3 flex items-center justify-center gap-3 text-[12px] font-semibold"><span class="text-pos">Setor ' + rp(mIn) + '</span><span class="text-mute">•</span><span class="text-neg">Tarik ' + rp(mOut) + '</span></p>' +
+      '<div id="cal_day">' + dayHtml() + '</div>';
     return html;
   }
 
@@ -724,6 +750,51 @@
       '<div id="h_body"></div>';
     openSheet('Riwayat • ' + g.name, html, [{ label: 'Tutup', kind: 'ghost' }], function (sh) {
       var body = $('#h_body', sh.el);
+
+      function bindEntries(root) {
+        $$('button[data-i]', root).forEach(function (b) {
+          b.addEventListener('click', function () {
+            var i = +b.getAttribute('data-i');
+            sh.close(function () { entryOptions(id, i); });
+          });
+        });
+        $$('button[data-add]', root).forEach(function (b) {
+          b.addEventListener('click', function () {
+            var t = new Date(), at = new Date(H.y, H.m, H.day, t.getHours(), t.getMinutes(), t.getSeconds()).getTime();
+            sh.close(function () { entryAddForm(id, at); });
+          });
+        });
+      }
+
+      /** Menaruh blok biru di tanggal terpilih; animate = geser, bukan lompat. */
+      function placeSel(animate) {
+        var sel = $('#cal_sel', body), cell = $('[data-d="' + H.day + '"]', body);
+        if (!sel || !cell) return;
+        sel.style.transition = animate ? 'transform .45s cubic-bezier(.3,1.25,.45,1)' : 'none';
+        sel.style.width = cell.offsetWidth + 'px';
+        sel.style.height = cell.offsetHeight + 'px';
+        sel.style.transform = 'translate(' + cell.offsetLeft + 'px,' + cell.offsetTop + 'px)';
+      }
+
+      function pickDay(d) {
+        if (d === H.day) return;
+        var prev = H.day;
+        H.day = d;
+        // Hanya dua sel yang berubah gayanya, dan bagian bawah diganti tanpa animasi masuk.
+        var pc = $('[data-d="' + prev + '"]', body), nc = $('[data-d="' + d + '"]', body);
+        if (pc) pc.outerHTML = cellHtml(prev, false);
+        if (nc) nc.outerHTML = cellHtml(d, true);
+        placeSel(true);
+        var dayBox = $('#cal_day', body);
+        dayBox.innerHTML = dayHtml();
+        bindEntries(dayBox);
+        // Hanya bagian bawah yang masuk dengan animasi; kalender di atasnya diam.
+        dayBox.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: EASE });
+        $$('button[data-i]', dayBox).forEach(function (b, k) {
+          b.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: 40 + k * 45, easing: EASE, fill: 'backwards' });
+        });
+      }
+
       function draw(dir) {
         if (H.mode === 'cal') body.innerHTML = calendarHtml(entries);
         else {
@@ -732,12 +803,7 @@
             : '<p class="py-6 text-center text-[14px] text-mute">Belum ada riwayat.</p>';
         }
         body.animate([{ opacity: 0, transform: 'translateX(' + (dir || 0) * 28 + 'px) translateY(' + (dir ? 0 : 8) + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: EASE });
-        $$('button[data-i]', body).forEach(function (b) {
-          b.addEventListener('click', function () {
-            var i = +b.getAttribute('data-i');
-            sh.close(function () { entryOptions(id, i); });
-          });
-        });
+        bindEntries(body);
         $$('button[data-nav]', body).forEach(function (b) {
           b.addEventListener('click', function () {
             var step = +b.getAttribute('data-nav');
@@ -746,10 +812,16 @@
             draw(step);
           });
         });
-        $$('button[data-d]', body).forEach(function (b) {
-          b.addEventListener('click', function () { H.day = +b.getAttribute('data-d'); draw(0); });
-        });
+        var grid = $('#cal_grid', body);
+        if (grid) {
+          placeSel(false);
+          grid.addEventListener('click', function (e) {
+            var c = e.target.closest('[data-d]');
+            if (c) pickDay(+c.getAttribute('data-d'));
+          });
+        }
       }
+
       var seg = segInit(sh.el, 'h_mode', function (v) { H.mode = v === 1 ? 'cal' : 'list'; draw(0); });
       seg.set(H.mode === 'cal' ? 1 : 0);
     });
