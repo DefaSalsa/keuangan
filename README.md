@@ -16,7 +16,7 @@ Aplikasi Android (Kotlin, minSdk 26, targetSdk 34) untuk mencatat hutang, piutan
 
 **Tabungan**
 - Banyak tujuan tabungan sekaligus (mis. Liburan, Dana darurat, Motor), masing-masing dengan target dan logo pilihan sendiri (24 ikon: pesawat, rumah, mobil, motor, HP, cincin, dan lainnya).
-- Setor, tarik, dan riwayat setoran per tujuan (setiap entri riwayat bisa diubah atau dihapus kalau salah ketik), bilah progres dengan persentase, dan penanda saat target tercapai.
+- Setor, tarik, dan riwayat setoran per tujuan (setiap entri riwayat bisa diubah atau dihapus kalau salah ketik), bilah progres dengan persentase, dan penanda saat target tercapai. Riwayat punya dua tampilan: **Daftar** dan **Kalender** (per bulan, pekan mulai Ahad, hari yang ada catatannya menampilkan total harian, ketuk hari untuk melihat entrinya).
 - Saklar **uang tunai** (nyala secara bawaan): setor mengurangi uang tunai, tarik menambahnya, dan setoran awal tujuan baru juga diambil dari tunai. Riwayat tunai dicatat otomatis (mis. "Setor ke tabungan Liburan"). Ditolak bila saldo tunai tidak cukup; matikan saklar bila uangnya bukan dari tunai. Mengubah atau menghapus entri riwayat tabungan tidak membalik catatan tunai.
 - Rencana menabung per hari untuk tiap tujuan (Rp per hari). Dari situ aplikasi menghitung estimasi tanggal tercapai dan berapa hari lagi, tampil di kartu tujuan dan di widget.
 - Ringkasan total terkumpul dan total target.
@@ -93,6 +93,43 @@ BUILD_TOOLS_VERSION=34.0.0
 ```
 
 `APP_NAME` dipakai sebagai nama aplikasi di launcher, judul layar, dan nama file APK (`<APP_NAME>-<versi>.apk`, spasi otomatis jadi `_`). File ini dibaca oleh workflow (JDK, Gradle, SDK) dan Gradle (ID aplikasi, versi). Untuk rilis baru, naikkan `VERSION_CODE` dan `VERSION_NAME`.
+
+## Tanda tangan rilis (keystore)
+
+Tanpa keystore, workflow membuat APK **debug**. Dengan keystore, workflow membuat APK **rilis** yang ditandatangani kuncimu sendiri.
+
+Pengaturannya ada di `build.env`:
+
+```
+KEYSTORE_PASSWORD=keuangan26
+KEY_ALIAS=keuangan26
+KEY_PASSWORD=keuangan26
+```
+
+File keystore selalu bernama `keystore.jks` di root proyek (tidak perlu diatur di `build.env`) dan **tidak ikut di repo** (sudah ada di `.gitignore`). Isinya disimpan di satu GitHub Secret:
+
+| Secret | Isi |
+|---|---|
+| `KEYSTORE_BASE64` | isi file `keystore.jks` yang di-base64-kan (satu baris) |
+
+Pasang lewat Settings > Secrets and variables > Actions > New repository secret. Saat build, workflow membuat kembali `keystore.jks` dari secret itu.
+
+Karena `build.env` ikut di repo (dan bisa dibaca siapa saja bila repo public), keamanan tanda tanganmu bergantung pada file `.jks` yang tetap rahasia. Selama file itu tidak bocor, kata sandi di `build.env` tidak cukup untuk menandatangani APK atas namamu. Kalau file `.jks` pernah ikut ter-commit, anggap kuncinya bocor dan buat yang baru.
+
+Membuat keystore sendiri (alias dan kata sandi harus sama dengan isi `build.env`):
+
+```
+keytool -genkeypair -v -storetype JKS -keystore keystore.jks -alias keuangan26 \
+  -keyalg RSA -keysize 2048 -validity 10000 -storepass keuangan26 -keypass keuangan26
+base64 -w 0 keystore.jks > keystore.jks.base64.txt
+```
+
+Isi secret `KEYSTORE_BASE64` dengan isi `keystore.jks.base64.txt`.
+
+Catatan:
+- **Simpan cadangan `keystore.jks`**: kalau hilang, APK baru tidak bisa memperbarui aplikasi yang sudah terpasang.
+- APK debug dan APK rilis memakai tanda tangan berbeda, jadi saat pindah dari salah satunya ke yang lain, aplikasi lama harus dihapus dulu (data di cloud tetap aman).
+- Build lokal: taruh `keystore.jks` di root proyek, lalu jalankan Gradle. Nilai di `build.env` terbaca otomatis.
 
 ## Logo
 
