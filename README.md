@@ -146,6 +146,8 @@ base64 -w 0 keystore.jks > keystore.jks.base64.txt
 
 Isi secret `KEYSTORE_BASE64` dengan isi `keystore.jks.base64.txt`.
 
+Alternatif (hanya untuk repo PRIVATE): simpan isi base64 itu di file `keystore.b64` (root proyek). Secret tetap didahulukan; `keystore.b64` dipakai kalau Secret kosong. Ini membuat kunci tanda tangan ikut di repo.
+
 Catatan:
 - **Simpan cadangan `keystore.jks`**: kalau hilang, APK baru tidak bisa memperbarui aplikasi yang sudah terpasang.
 - APK debug dan APK rilis memakai tanda tangan berbeda, jadi saat pindah dari salah satunya ke yang lain, aplikasi lama harus dihapus dulu (data di cloud tetap aman).
