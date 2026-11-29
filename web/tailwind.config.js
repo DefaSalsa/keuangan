@@ -3,18 +3,20 @@ module.exports = {
   content: ['../app/src/main/assets/www/**/*.{html,js}'],
   theme: {
     extend: {
+      // Warna dibaca dari variabel CSS (lihat input.css) supaya tema gelap/terang bisa berganti tanpa mengubah kelas.
       colors: {
-        ink: '#000000',
-        surface: '#0D0D12',
-        sheet: '#0A0A0F',
-        line: '#1B2744',
-        brand: '#2979FF',
-        brandlt: '#5C9DFF',
-        branddim: '#1F4FB8',
-        mute: '#8A94A8',
-        note: '#B8C2D6',
-        neg: '#FF5252',
-        pos: '#2ECC71',
+        ink: 'rgb(var(--c-ink) / <alpha-value>)',
+        surface: 'rgb(var(--c-surface) / <alpha-value>)',
+        sheet: 'rgb(var(--c-sheet) / <alpha-value>)',
+        line: 'rgb(var(--c-line) / <alpha-value>)',
+        brand: 'rgb(var(--c-brand) / <alpha-value>)',
+        brandlt: 'rgb(var(--c-brandlt) / <alpha-value>)',
+        branddim: 'rgb(var(--c-branddim) / <alpha-value>)',
+        mute: 'rgb(var(--c-mute) / <alpha-value>)',
+        note: 'rgb(var(--c-note) / <alpha-value>)',
+        neg: 'rgb(var(--c-neg) / <alpha-value>)',
+        pos: 'rgb(var(--c-pos) / <alpha-value>)',
+        fg: 'rgb(var(--c-fg) / <alpha-value>)',
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', '-apple-system', 'Roboto', 'Segoe UI', 'sans-serif'],
