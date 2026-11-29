@@ -6,4 +6,6 @@
     <string name="widget_savings_desc">Progres tujuan tabungan di layar utama</string>
     <string name="widget_money_name">Tunai</string>
     <string name="widget_money_desc">Saldo uang tunai dan riwayat terakhirnya di layar utama</string>
+    <string name="widget_wallet_name">Dompet</string>
+    <string name="widget_wallet_desc">Sisa uang bawaan saat bepergian dan catatan terakhirnya di layar utama</string>
 </resources>
