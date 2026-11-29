@@ -36,10 +36,10 @@ class MoneyWidget : AppWidgetProvider() {
         private fun build(ctx: Context): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_money)
             val all = CashStore.load(ctx) // terbaru di atas
-            val cash = CashStore.total(all)
-            val savings = GoalStore.totals(GoalStore.load(ctx)).first
+            // Uang yang sedang dibawa di Dompet (bila diambil dari Tunai) tidak dihitung sebagai Tunai.
+            val cash = CashStore.total(all) - WalletStore.locked(ctx)
             rv.setTextViewText(R.id.m_total, Fmt.rupiah(cash))
-            rv.setTextViewText(R.id.m_all, Fmt.rupiah(cash + savings))
+            rv.setTextViewText(R.id.m_all, Fmt.rupiah(cash + WalletStore.balance(ctx)))
 
             val shown = all.take(4)
             rv.setViewVisibility(R.id.m_empty, if (shown.isEmpty()) View.VISIBLE else View.GONE)
@@ -54,7 +54,7 @@ class MoneyWidget : AppWidgetProvider() {
                     rv.setViewVisibility(rows[i], View.VISIBLE)
                     rv.setTextViewText(
                         names[i],
-                        e.note.ifBlank { if (e.amount >= 0L) "Uang masuk" else "Uang keluar" }
+                        e.note.ifBlank { if (e.amount >= 0L) Tr.t(ctx, "Uang masuk") else Tr.t(ctx, "Uang keluar") }
                     )
                     rv.setTextViewText(
                         amounts[i],
@@ -86,6 +86,7 @@ class MoneyWidget : AppWidgetProvider() {
                 R.id.m_add,
                 PendingIntent.getActivity(ctx, 21, addIntent, flags)
             )
+            WStyle.money(ctx, rv)
             return rv
         }
     }
