@@ -11,3 +11,5 @@ app/google-services.json
 web/node_modules/
 app/src/main/assets/www/tailwind.css
 app/src/main/assets/www/fa/
+*.jks
+*.keystore
