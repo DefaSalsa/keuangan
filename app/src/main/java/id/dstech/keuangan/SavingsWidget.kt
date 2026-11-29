@@ -57,8 +57,8 @@ class SavingsWidget : AppWidgetProvider() {
                     rv.setTextViewText(percents[i], "${g.percent}%")
                     rv.setProgressBar(bars[i], 100, g.percent, false)
                     val daysLeft = g.daysLeft
-                    val info = "${Fmt.rupiah(g.saved)} dari ${Fmt.rupiah(g.target)}" +
-                        (if (daysLeft != null) " • $daysLeft hari lagi" else "")
+                    val info = "${Fmt.rupiah(g.saved)} ${Tr.t(ctx, "dari")} ${Fmt.rupiah(g.target)}" +
+                        (if (daysLeft != null) " • $daysLeft ${Tr.t(ctx, "hari lagi")}" else "")
                     rv.setTextViewText(infos[i], info)
                 } else {
                     rv.setViewVisibility(rows[i], View.GONE)
@@ -85,6 +85,7 @@ class SavingsWidget : AppWidgetProvider() {
                 R.id.s_add,
                 PendingIntent.getActivity(ctx, 11, addIntent, flags)
             )
+            WStyle.savings(ctx, rv)
             return rv
         }
     }
