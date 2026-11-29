@@ -3,7 +3,24 @@
 @tailwind utilities;
 
 @layer base {
-  html, body { height: 100%; background: #000; overscroll-behavior: none; }
+  /* Tema gelap (bawaan). Kelas .light pada <html> mengganti semuanya jadi tema terang. */
+  :root {
+    --c-ink: 0 0 0; --c-surface: 13 13 18; --c-sheet: 10 10 15; --c-line: 27 39 68;
+    --c-brand: 41 121 255; --c-brandlt: 92 157 255; --c-branddim: 31 79 184;
+    --c-mute: 138 148 168; --c-note: 184 194 214; --c-neg: 255 82 82; --c-pos: 46 204 113;
+    --c-fg: 255 255 255; --c-card1: 16 16 24; --c-card2: 10 10 16;
+    --glass: rgba(24, 24, 27, 0.2);
+    color-scheme: dark;
+  }
+  :root.light {
+    --c-ink: 243 245 249; --c-surface: 255 255 255; --c-sheet: 255 255 255; --c-line: 218 224 238;
+    --c-brand: 41 121 255; --c-brandlt: 37 99 235; --c-branddim: 31 79 184;
+    --c-mute: 107 114 128; --c-note: 75 85 99; --c-neg: 220 38 38; --c-pos: 22 163 74;
+    --c-fg: 15 23 42; --c-card1: 255 255 255; --c-card2: 248 250 252;
+    --glass: rgba(255, 255, 255, 0.6);
+    color-scheme: light;
+  }
+  html, body { height: 100%; background: rgb(var(--c-ink)); overscroll-behavior: none; }
   body { -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; font-variant-numeric: tabular-nums; }
   input { user-select: text; -webkit-user-select: text; }
   ::-webkit-scrollbar { display: none; }
@@ -12,18 +29,19 @@
 @layer components {
   /* Kapsul navigasi: zinc 20% dengan blur sungguhan (WebView mendukung backdrop-filter) */
   .glass {
-    background: rgba(24, 24, 27, 0.2); /* zinc-900 pada 20% */
-    border: 1px solid rgba(24, 24, 27, 0.3);
+    background: var(--glass); /* gelap: zinc-900 pada 20%, terang: putih pada 60% */
+    border: 1px solid #2979FF; /* batas luar biru supaya kapsul tidak menyatu dengan isi di belakangnya */
     -webkit-backdrop-filter: blur(24px);
     backdrop-filter: blur(24px);
   }
   .press { transition: transform .18s cubic-bezier(.2,.9,.25,1.4), background-color .2s, border-color .2s, opacity .2s; }
   .press:active { transform: scale(.95); }
-  .card { background: linear-gradient(160deg, #101018 0%, #0A0A10 100%); border: 1px solid #1B2744; border-radius: 18px; }
+  .card { background: linear-gradient(160deg, rgb(var(--c-card1)) 0%, rgb(var(--c-card2)) 100%); border: 1px solid rgb(var(--c-line)); border-radius: 18px; }
   .screen.off { visibility: hidden; pointer-events: none; }
-  .field { width: 100%; background: #0D0D12; border: 1px solid #1B2744; border-radius: 14px; padding: 13px 14px 13px 40px; color: #fff; outline: none; transition: border-color .2s, box-shadow .2s; font-size: 15px; }
+  .field { width: 100%; background: rgb(var(--c-surface)); border: 1px solid rgb(var(--c-line)); border-radius: 14px; padding: 13px 14px 13px 40px; color: rgb(var(--c-fg)); outline: none; transition: border-color .2s, box-shadow .2s; font-size: 15px; }
   .field:focus { border-color: #2979FF; box-shadow: 0 0 0 3px rgba(41,121,255,.22); }
-  .field { color-scheme: dark; }
-  .field::placeholder { color: #8A94A8; }
+  .field::placeholder { color: rgb(var(--c-mute)); }
+  /* Permukaan berwarna biru/merah selalu bertulisan putih, apa pun temanya. */
+  .bg-brand, .bg-neg, .from-brand { color: #fff; }
   .pill-anim { transition: transform .5s cubic-bezier(.3,1.25,.45,1), width .5s cubic-bezier(.3,1.25,.45,1); }
 }
