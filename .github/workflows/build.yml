@@ -20,15 +20,18 @@ jobs:
       - name: Muat konfigurasi dari build.env
         run: grep -vE '^\s*(#|$)' build.env >> "$GITHUB_ENV"
 
-      - name: Pasang keystore dari Secret (jika ada)
+      - name: Pasang keystore (Secret KEYSTORE_BASE64, atau file keystore.b64)
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_KS: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d > keystore.jks
+          # Secret didahulukan; kalau kosong, pakai isi file keystore.b64 di root proyek.
+          KS="$SECRET_KS"
+          if [ -z "$KS" ] && [ -f keystore.b64 ]; then KS="$(cat keystore.b64)"; fi
+          if [ -n "$KS" ]; then
+            printf '%s' "$KS" | tr -d ' \r\n' | base64 -d > keystore.jks
             echo "BUILD_TYPE=Release" >> "$GITHUB_ENV"
           else
-            echo "::warning::Secret KEYSTORE_BASE64 kosong, APK dibuild sebagai debug (bukan tanda tangan rilis). Lihat README bagian Tanda tangan rilis."
+            echo "::warning::KEYSTORE_BASE64 kosong (Secret dan keystore.b64), APK dibuild sebagai debug (bukan tanda tangan rilis). Lihat README bagian Tanda tangan rilis."
             echo "BUILD_TYPE=Debug" >> "$GITHUB_ENV"
           fi
 
