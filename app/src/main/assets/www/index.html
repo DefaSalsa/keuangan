@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="tailwind.css">
   <link rel="stylesheet" href="fa/css/all.min.css">
 </head>
-<body class="bg-ink font-sans text-white">
+<body class="bg-ink font-sans text-fg">
   <div id="app" class="relative h-full w-full overflow-hidden">
 
     <!-- layar masuk -->
@@ -22,11 +22,14 @@
           <h1 id="appname" class="text-[28px] font-bold leading-tight tracking-tight"></h1>
           <p id="email" class="truncate text-[13px] text-mute"></p>
         </div>
-        <button id="sync" class="press mr-1 flex h-10 items-center gap-2 rounded-full px-3 text-[13px] font-semibold text-brandlt">
-          <i id="syncicon" class="fa-solid fa-rotate"></i> Sinkron
+        <button id="settings" aria-label="Pengaturan" class="press mr-1 flex h-10 w-10 items-center justify-center rounded-full text-[14px] font-semibold text-mute md:w-auto md:gap-2 md:px-3 md:text-[13px]">
+          <i class="fa-solid fa-gear"></i><span class="hidden md:inline">Pengaturan</span>
         </button>
-        <button id="logout" class="press flex h-10 items-center gap-2 rounded-full px-3 text-[13px] font-semibold text-mute">
-          <i class="fa-solid fa-right-from-bracket"></i> Keluar
+        <button id="sync" aria-label="Sinkron" class="press mr-1 flex h-10 w-10 items-center justify-center rounded-full text-[14px] font-semibold text-brandlt md:w-auto md:gap-2 md:px-3 md:text-[13px]">
+          <i id="syncicon" class="fa-solid fa-rotate"></i><span class="hidden md:inline">Sinkron</span>
+        </button>
+        <button id="logout" aria-label="Keluar" class="press flex h-10 w-10 items-center justify-center rounded-full text-[14px] font-semibold text-mute md:w-auto md:gap-2 md:px-3 md:text-[13px]">
+          <i class="fa-solid fa-right-from-bracket"></i><span class="hidden md:inline">Keluar</span>
         </button>
       </header>
 
@@ -34,18 +37,20 @@
         <section id="s0" class="screen absolute inset-0 overflow-y-auto px-[18px] pb-[170px] pt-1"></section>
         <section id="s1" class="screen off absolute inset-0 overflow-y-auto px-[18px] pb-[170px] pt-1"></section>
         <section id="s2" class="screen off absolute inset-0 overflow-y-auto px-[18px] pb-[170px] pt-1"></section>
+        <section id="s3" class="screen off absolute inset-0 overflow-y-auto px-[18px] pb-[170px] pt-1"></section>
       </div>
 
-      <button id="fab" aria-label="Tambah" class="press absolute bottom-[92px] right-[22px] z-20 flex h-[60px] w-[60px] animate-ring items-center justify-center rounded-full bg-brand text-[24px] text-white shadow-lg shadow-brand/40">
+      <button id="fab" aria-label="Tambah" class="press absolute bottom-[92px] right-[22px] z-20 flex h-[60px] w-[60px] items-center justify-center rounded-full bg-brand text-[24px] text-white">
         <i id="fabicon" class="fa-solid fa-plus transition-transform duration-500"></i>
       </button>
 
       <nav id="nav" class="glass absolute inset-x-[18px] bottom-[18px] z-20 rounded-[40px] p-1.5">
-        <div id="pill" class="absolute bottom-1.5 left-0 top-1.5 rounded-[32px] bg-brand shadow-lg shadow-brand/40" style="width:0"></div>
+        <div id="pill" class="absolute bottom-1.5 left-0 top-1.5 rounded-[32px] bg-brand" style="width:0"></div>
         <div id="navrow" class="relative z-10 flex items-center">
           <button class="nav press flex flex-col items-center justify-center gap-1 whitespace-nowrap rounded-[32px] py-2 text-[11px] font-semibold leading-none transition-colors duration-300" style="flex:1.5"><i class="fa-solid fa-hand-holding-dollar text-[17px]"></i>Hutang Piutang</button>
           <button class="nav press flex flex-col items-center justify-center gap-1 whitespace-nowrap rounded-[32px] py-2 text-[11px] font-semibold leading-none transition-colors duration-300" style="flex:1"><i class="fa-solid fa-piggy-bank text-[17px]"></i>Tabungan</button>
           <button class="nav press flex flex-col items-center justify-center gap-1 whitespace-nowrap rounded-[32px] py-2 text-[11px] font-semibold leading-none transition-colors duration-300" style="flex:.8"><i class="fa-solid fa-wallet text-[17px]"></i>Tunai</button>
+          <button class="nav press flex flex-col items-center justify-center gap-1 whitespace-nowrap rounded-[32px] py-2 text-[11px] font-semibold leading-none transition-colors duration-300" style="flex:.8"><i class="fa-solid fa-suitcase-rolling text-[17px]"></i>Dompet</button>
         </div>
       </nav>
     </div>
@@ -53,6 +58,7 @@
     <!-- lapisan untuk sheet dan toast -->
     <div id="layer" class="pointer-events-none absolute inset-0 z-40"></div>
   </div>
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
