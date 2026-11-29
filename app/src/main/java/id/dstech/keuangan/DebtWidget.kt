@@ -40,7 +40,7 @@ class DebtWidget : AppWidgetProvider() {
                 .map { (_, items) ->
                     Row(
                         name = items.first().name.trim(),
-                        amount = items.sumOf { it.amount },
+                        amount = items.sumOf { it.left },
                         due = items.filter { it.dueAt > 0L }.minOfOrNull { it.dueAt } ?: 0L
                     )
                 }
@@ -60,6 +60,7 @@ class DebtWidget : AppWidgetProvider() {
         }
 
         private fun fillSection(
+            ctx: Context,
             rv: RemoteViews,
             list: List<Debt>,
             total: Int,
@@ -69,7 +70,7 @@ class DebtWidget : AppWidgetProvider() {
             dues: IntArray,
             amounts: IntArray
         ) {
-            rv.setTextViewText(total, Fmt.rupiah(list.sumOf { it.amount }))
+            rv.setTextViewText(total, Fmt.rupiah(list.sumOf { it.left }))
             rv.setViewVisibility(empty, if (list.isEmpty()) View.VISIBLE else View.GONE)
             val people = group(list)
             val today = startOfDay(System.currentTimeMillis())
@@ -82,9 +83,9 @@ class DebtWidget : AppWidgetProvider() {
                     if (p.due > 0L) {
                         val days = ((startOfDay(p.due) - today) / 86_400_000L).toInt()
                         val text = when {
-                            days < 0 -> "Terlambat ${-days} hari"
-                            days == 0 -> "Janji bayar hari ini"
-                            else -> "Janji bayar ${Fmt.date(p.due)} • $days hari lagi"
+                            days < 0 -> "${Tr.t(ctx, "Terlambat")} ${-days} ${Tr.t(ctx, "hari")}"
+                            days == 0 -> Tr.t(ctx, "Janji bayar hari ini")
+                            else -> "${Tr.t(ctx, "Janji bayar")} ${Fmt.date(ctx, p.due)} • $days ${Tr.t(ctx, "hari lagi")}"
                         }
                         val color = when {
                             days <= 0 -> C.RED
@@ -107,7 +108,7 @@ class DebtWidget : AppWidgetProvider() {
             val open = DebtStore.load(ctx).filter { !it.paid }
 
             fillSection(
-                rv, open.filter { it.iOwe },
+                ctx, rv, open.filter { it.iOwe },
                 R.id.w_h_total, R.id.w_h_empty,
                 intArrayOf(R.id.w_h_r1, R.id.w_h_r2, R.id.w_h_r3),
                 intArrayOf(R.id.w_h_n1, R.id.w_h_n2, R.id.w_h_n3),
@@ -115,7 +116,7 @@ class DebtWidget : AppWidgetProvider() {
                 intArrayOf(R.id.w_h_a1, R.id.w_h_a2, R.id.w_h_a3)
             )
             fillSection(
-                rv, open.filter { !it.iOwe },
+                ctx, rv, open.filter { !it.iOwe },
                 R.id.w_p_total, R.id.w_p_empty,
                 intArrayOf(R.id.w_p_r1, R.id.w_p_r2, R.id.w_p_r3),
                 intArrayOf(R.id.w_p_n1, R.id.w_p_n2, R.id.w_p_n3),
@@ -141,6 +142,7 @@ class DebtWidget : AppWidgetProvider() {
                 R.id.w_add,
                 PendingIntent.getActivity(ctx, 1, addIntent, flags)
             )
+            WStyle.debt(ctx, rv)
             return rv
         }
     }
