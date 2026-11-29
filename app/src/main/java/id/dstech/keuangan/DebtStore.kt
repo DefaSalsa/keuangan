@@ -33,7 +33,9 @@ object DebtStore {
                     createdAt = o.optLong("createdAt"),
                     paid = o.optBoolean("paid", false),
                     iOwe = o.optBoolean("iOwe", true),
-                    dueAt = o.optLong("dueAt", 0L)
+                    dueAt = o.optLong("dueAt", 0L),
+                    paidAmt = o.optLong("paidAmt", 0L),
+                    pays = o.optString("pays", "[]")
                 )
             )
         }
@@ -53,6 +55,8 @@ object DebtStore {
                     .put("paid", d.paid)
                     .put("iOwe", d.iOwe)
                     .put("dueAt", d.dueAt)
+                    .put("paidAmt", d.paidAmt)
+                    .put("pays", d.pays)
             )
         }
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -82,8 +86,8 @@ object DebtStore {
     /** Pair(total saya berhutang, total piutang saya) — hanya yang belum lunas. */
     fun totals(list: List<Debt>): Pair<Long, Long> {
         val open = list.filter { !it.paid }
-        val owe = open.filter { it.iOwe }.sumOf { it.amount }
-        val owed = open.filter { !it.iOwe }.sumOf { it.amount }
+        val owe = open.filter { it.iOwe }.sumOf { it.left }
+        val owed = open.filter { !it.iOwe }.sumOf { it.left }
         return Pair(owe, owed)
     }
 }
