@@ -14,5 +14,11 @@ data class Debt(
     val createdAt: Long,
     val paid: Boolean,
     val iOwe: Boolean,
-    val dueAt: Long = 0L
-)
+    val dueAt: Long = 0L,
+    /** Total yang sudah dicicil. Sisa = amount - paidAmt. */
+    val paidAmt: Long = 0L,
+    /** Riwayat cicilan: JSON array [{"amount":..., "at":...}]. */
+    val pays: String = "[]"
+) {
+    val left: Long get() = (amount - paidAmt).coerceAtLeast(0L)
+}
