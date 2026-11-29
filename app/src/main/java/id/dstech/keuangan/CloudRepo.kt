@@ -13,6 +13,8 @@ import com.google.firebase.firestore.Source
  *   users/{uid}/debts/{id}   hutang dan piutang
  *   users/{uid}/goals/{id}   tujuan tabungan (riwayat setoran disimpan di dalam dokumen)
  *   users/{uid}/cash/{id}    riwayat uang tunai (masuk dan keluar) di luar tabungan
+ *   users/{uid}/wallet/current   perjalanan Dompet yang sedang aktif (satu dokumen, field "json")
+ *   users/{uid}/wallet/history   riwayat perjalanan yang sudah selesai (satu dokumen, array JSON di field "json")
  * Firestore menyimpan antrean tulis saat offline dan mengirimnya otomatis begitu online.
  */
 object CloudRepo {
@@ -33,7 +35,9 @@ object CloudRepo {
         val d = col("debts")
         val g = col("goals")
         val c = col("cash")
-        if (d == null || g == null || c == null) {
+        val w = col("wallet")?.document("current")
+        val th = col("wallet")?.document("history")
+        if (d == null || g == null || c == null || w == null || th == null) {
             onDone(false)
             return
         }
@@ -41,10 +45,16 @@ object CloudRepo {
         d.get(Source.SERVER).addOnSuccessListener { ds ->
             g.get(Source.SERVER).addOnSuccessListener { gs ->
                 c.get(Source.SERVER).addOnSuccessListener { cs ->
-                    DebtStore.replaceAll(app, ds.documents.mapNotNull { parse(it) })
-                    GoalStore.replaceAll(app, gs.documents.mapNotNull { parseGoal(it) })
-                    CashStore.replaceAll(app, cs.documents.mapNotNull { parseCash(it) })
-                    onDone(true)
+                    w.get(Source.SERVER).addOnSuccessListener { ws ->
+                        th.get(Source.SERVER).addOnSuccessListener { ts ->
+                            DebtStore.replaceAll(app, ds.documents.mapNotNull { parse(it) })
+                            GoalStore.replaceAll(app, gs.documents.mapNotNull { parseGoal(it) })
+                            CashStore.replaceAll(app, cs.documents.mapNotNull { parseCash(it) })
+                            WalletStore.replaceAll(app, ws.getString("json") ?: "")
+                            WalletStore.replaceTrips(app, ts.getString("json") ?: "")
+                            onDone(true)
+                        }.addOnFailureListener { onDone(false) }
+                    }.addOnFailureListener { onDone(false) }
                 }.addOnFailureListener { onDone(false) }
             }.addOnFailureListener { onDone(false) }
         }.addOnFailureListener { onDone(false) }
@@ -61,7 +71,9 @@ object CloudRepo {
                 "createdAt" to d.createdAt,
                 "paid" to d.paid,
                 "iOwe" to d.iOwe,
-                "dueAt" to d.dueAt
+                "dueAt" to d.dueAt,
+                "paidAmt" to d.paidAmt,
+                "pays" to d.pays
             )
         )
     }
@@ -80,7 +92,9 @@ object CloudRepo {
             createdAt = doc.getLong("createdAt") ?: id,
             paid = doc.getBoolean("paid") ?: false,
             iOwe = doc.getBoolean("iOwe") ?: true,
-            dueAt = doc.getLong("dueAt") ?: 0L
+            dueAt = doc.getLong("dueAt") ?: 0L,
+            paidAmt = doc.getLong("paidAmt") ?: 0L,
+            pays = doc.getString("pays") ?: "[]"
         )
     }
 
@@ -251,6 +265,65 @@ object CloudRepo {
             }
 
             CashStore.replaceAll(app, list)
+            onChange()
+        }
+    }
+
+    // ------------------------------------------------------------ Dompet
+
+    fun pushWallet(json: String) {
+        col("wallet")?.document("current")?.set(hashMapOf<String, Any>("json" to json))
+    }
+
+    fun removeWallet() {
+        col("wallet")?.document("current")?.delete()
+    }
+
+    /** Riwayat perjalanan yang sudah selesai: satu dokumen berisi array JSON. */
+    fun pushTrips(json: String) {
+        col("wallet")?.document("history")?.set(hashMapOf<String, Any>("json" to json))
+    }
+
+    /** Sama seperti listen(), tetapi untuk perjalanan Dompet yang aktif. */
+    fun listenWallet(ctx: Context, onChange: () -> Unit): ListenerRegistration? =
+        listenJsonDoc(ctx, "current", { WalletStore.load(it) }, { c, j -> WalletStore.replaceAll(c, j) }, { pushWallet(it) }, onChange)
+
+    /** Dan untuk riwayat perjalanan. */
+    fun listenTrips(ctx: Context, onChange: () -> Unit): ListenerRegistration? =
+        listenJsonDoc(ctx, "history", { WalletStore.loadTrips(it) }, { c, j -> WalletStore.replaceTrips(c, j) }, { pushTrips(it) }, onChange)
+
+    private fun listenJsonDoc(
+        ctx: Context,
+        docName: String,
+        load: (Context) -> String,
+        replace: (Context, String) -> Unit,
+        push: (String) -> Unit,
+        onChange: () -> Unit
+    ): ListenerRegistration? {
+        val d = col("wallet")?.document(docName) ?: return null
+        val u = uid() ?: return null
+        val app = ctx.applicationContext
+        val prefs = app.getSharedPreferences("cloud", Context.MODE_PRIVATE)
+        val flag = "migrated_wallet_${docName}_$u"
+
+        return d.addSnapshotListener { snap, err ->
+            if (err != null || snap == null) return@addSnapshotListener
+            val json = if (snap.exists()) (snap.getString("json") ?: "") else ""
+            val fromCache = snap.metadata.isFromCache
+            val migrated = prefs.getBoolean(flag, false)
+
+            if (fromCache && json.isEmpty() && !migrated) return@addSnapshotListener
+
+            if (!fromCache && !migrated) {
+                prefs.edit().putBoolean(flag, true).apply()
+                val local = load(app)
+                if (json.isEmpty() && local.isNotEmpty()) {
+                    push(local)
+                    return@addSnapshotListener
+                }
+            }
+
+            replace(app, json)
             onChange()
         }
     }
