@@ -1,6 +1,6 @@
 # Keuangan
 
-Aplikasi Android (Kotlin, minSdk 26, targetSdk 34) untuk mencatat hutang, piutang, tabungan, dan uang tunai, dengan tiga widget layar utama yang terpisah. Tampilannya dibuat dengan HTML (Tailwind CSS + Font Awesome) di dalam WebView; data, login, dan widget tetap Kotlin. Tema hitam pekat dengan aksen biru. Data disimpan di Firebase (login email + password) dan tetap bisa dipakai saat offline.
+Aplikasi Android (Kotlin, minSdk 26, targetSdk 34) untuk mencatat hutang, piutang, tabungan, dan uang tunai, dengan empat widget layar utama yang terpisah. Tampilannya dibuat dengan HTML (Tailwind CSS + Font Awesome) di dalam WebView; data, login, dan widget tetap Kotlin. Tema hitam pekat dengan aksen biru. Data disimpan di Firebase (login email + password) dan tetap bisa dipakai saat offline.
 
 ## Fitur
 
@@ -25,12 +25,32 @@ Aplikasi Android (Kotlin, minSdk 26, targetSdk 34) untuk mencatat hutang, piutan
 - Satu saldo uang tunai di luar tabungan, dengan riwayat uang masuk dan keluar.
 - Tombol **+** di kanan bawah membuka form catat tunai: isi jumlah dan keterangan, lalu pilih **Uang masuk** (dari mana, mis. gaji) atau **Uang keluar** (wajib isi dipakai untuk apa, mis. makan siang). Pengurangan tidak bisa melebihi saldo.
 - Setiap catatan di riwayat bisa diubah (jumlah, keterangan, masuk/keluar) atau dihapus kalau salah ketik. Saldo selalu dihitung dari riwayat.
-- Ringkasan **Total tunai** dan **Tunai + tabungan**.
+- Ringkasan **Total tunai** dan **Tunai + dompet** (tunai ditambah sisa uang di Dompet yang sedang dibawa).
+- Riwayat (Tunai, Dompet, dan daftar riwayat Tabungan) dikelompokkan per hari dengan judul tanggal; tiap catatan tidak mengulang tanggalnya.
 
-**Widget (tiga widget terpisah, pilih sendiri di daftar widget)**
+**Dompet (uang bawaan saat bepergian)**
+- **Mulai perjalanan:** isi nama (opsional) dan uang yang dibawa. Uang bawaan selalu diambil dari Tunai: **Total tunai berkurang** selama perjalanan, tanpa menulis baris di riwayat Tunai.
+- Tombol **+** mencatat **Tambah uang** atau **Pengeluaran**. Pengeluaran tidak bisa melebihi sisa dompet. Catatan bisa diubah atau dihapus.
+- **Uang sendiri dan Titipan terpisah:** tab Dompet punya dua tampilan, **Uang sendiri** (uang bawaan, pengeluaran, tambahan) dan **Titipan**. Tombol **+** mengikuti tampilan yang aktif, jadi form uang sendiri tidak bercampur dengan form titipan.
+- **Titipan per orang:** tampilan Titipan berisi satu kartu per orang (nama tidak peka huruf besar/kecil) dengan sisanya. Ketuk kartu untuk melihat **riwayat orang itu saja**, lalu **Tambah** titipan lagi dari orang yang sama, **Kembalikan** (boleh sebagian, kapan saja tanpa menunggu pulang), atau ketuk satu catatan untuk mengubah/menghapusnya. Form titipan memakai *Terima titipan* dan *Dipakai beli*; pemakaian tidak bisa melebihi sisa orang itu. Uang titipan bukan uang sendiri: tidak memengaruhi sisa dompet dan tidak masuk ke Tunai.
+- **Mode buru-buru:** saklar saat mulai. Nominal uang bawaan tidak dicatat (sisa dompet "Tidak diketahui"), tanpa batas saldo; yang dicatat hanya pengeluaran dan uang yang didapat di jalan, lalu masuk ke Tunai saat pulang.
+- **Ekspor PNG atau PDF:** tombol **Ekspor** di tab Dompet (perjalanan aktif), di sheet riwayat tiap orang, dan di detail riwayat perjalanan. Pilih bagian: semua dalam satu perjalanan, uang sendiri saja, atau satu orang yang menitip. Halaman digambar oleh HTML (canvas, latar putih) lalu disimpan oleh `Exporter.kt`: PNG satu gambar panjang, PDF dibagi ke halaman A4 lewat `PdfDocument`. File disimpan ke `Download/Keuangan` (Android 10 ke atas) dan menu bagikan bawaan HP terbuka (WhatsApp, Drive, dll). Memakai `FileProvider` (`${applicationId}.files`, lihat `res/xml/file_paths.xml`).
+- **Selesai pulang:** catatan uang sendiri masuk ke riwayat Tunai (awalan "Dompet <nama>: ", tanggal asli), saldo Tunai akhir = saldo awal + uang tambahan - pengeluaran. Catatan titipan tidak ikut. Perjalanan lalu diarsipkan ke **Riwayat perjalanan** dan dompet dikosongkan.
+- **Riwayat perjalanan:** tombol di tab Dompet membuka daftar perjalanan yang sudah selesai; ketuk satu untuk melihat ringkasan (periode, uang dibawa, terpakai, sisa, titipan) dan catatannya per hari, dipisah antara uang sendiri dan tiap orang yang menitip. Bisa dihapus dari riwayat tanpa memengaruhi riwayat Tunai.
+- Satu perjalanan aktif pada satu waktu. Disimpan di Firestore pada `users/{uid}/wallet/current` (perjalanan aktif) dan `users/{uid}/wallet/history` (satu dokumen berisi array perjalanan selesai, batas dokumen 1 MB) dan ikut sinkron.
+
+**Tema gelap dan terang**
+- Tombol matahari/bulan di header (sebelah Sinkron) mengganti tema. Pilihan tersimpan di HP (`SharedPreferences`, lewat `N.theme()` dan `N.setTheme()`), dan warna status bar serta bilah navigasi ikut berganti.
+- Semua warna dibaca dari variabel CSS di `web/input.css` (`:root` untuk gelap, `:root.light` untuk terang) dan dipetakan di `web/tailwind.config.js`. Teks utama memakai `text-fg`; permukaan biru/merah selalu bertulisan putih.
+- Tombol header (tema, Sinkron, Keluar) hanya berupa ikon di layar HP dan baru bertulisan di lebar `md` (768 px) ke atas.
+- Widget layar utama tetap gelap (RemoteViews tidak mengikuti tema aplikasi).
+- Hasil ekspor PNG/PDF punya pilihan tema sendiri (Terang/Gelap) di sheet Ekspor; bawaannya mengikuti tema aplikasi.
+
+**Widget (empat widget terpisah, ukuran awal 4x3, pilih sendiri di daftar widget)**
 - **Hutang Piutang:** total Hutang (merah) dan Piutang (hijau) berdampingan di atas, lalu 3 orang untuk masing-masing, dipisah sekat. Catatan orang yang sama digabung jadi satu baris, dengan janji bayar terdekat di bawah namanya (merah bila hari ini atau terlambat, biru bila masih ada waktu). Orang dengan jatuh tempo terdekat ada di atas.
 - **Tabungan:** total terkumpul dan target, lalu progres 3 tujuan (belum tercapai lebih dulu).
-- **Tunai:** saldo tunai dan tunai + tabungan berdampingan, lalu 4 catatan terakhir (hijau uang masuk, merah uang keluar).
+- **Tunai:** saldo tunai dan tunai + dompet berdampingan, lalu 4 catatan terakhir (hijau uang masuk, merah uang keluar).
+- **Dompet:** sisa dompet dan terpakai berdampingan, nama perjalanan di judul, lalu 4 catatan terakhir. Tombol + membuka Dompet (mulai perjalanan, atau catat bila sudah berjalan). Kosong bila tidak ada perjalanan.
 - Tombol **+** di tiap widget membuka formulir tambah pada tab yang sesuai.
 
 **Tampilan**
@@ -156,5 +176,16 @@ app/src/main/java/id/dstech/keuangan/
   MainActivity.kt             WebView + jembatan Kotlin ke HTML (data, login, sinkron)
   DebtStore.kt, GoalStore.kt, CashStore.kt  cache lokal
   CloudRepo.kt                sinkron Firestore
-  DebtWidget.kt, SavingsWidget.kt, MoneyWidget.kt   tiga widget
+  DebtWidget.kt, SavingsWidget.kt, MoneyWidget.kt, WalletWidget.kt   empat widget (WalletStore.kt: cache perjalanan Dompet)
 ```
+
+## Pengaturan (tombol gear di header)
+- **Tema aplikasi** dan **Tema widget** (Sistem / Terang / Gelap, bawaan Sistem), dan **Bahasa**: Indonesia, English (US), Basa Jawa, Basa Sunda.
+- Bahasa punya pilihan "Sistem" (bawaan; bahasa HP selain id/en/jv/su jatuh ke English).
+- Tersimpan di SharedPreferences "ui" (`theme`, `wtheme`, `lang`). Mengubah tema widget atau bahasa langsung menyegarkan 4 widget.
+- Terjemahan aplikasi ada di `assets/www/i18n.js` (kamus Indonesia -> en/jv/su, dipakai juga untuk teks ekspor PNG/PDF); teks widget di `Tr.kt`.
+- Terjemahan Jawa dan Sunda dibuat dengan bantuan AI, sebaiknya dicek penutur asli. Teks yang tidak ada di kamus tampil dalam bahasa Indonesia.
+
+## Cicilan hutang/piutang
+- Menu catatan: **Bayar cicilan** (sebagian, bisa dicatat ke Tunai), **Lunasi sisa**, **Riwayat cicilan**. Catatan memakai `paidAmt` dan `pays` (disimpan di cache, Firestore, dan state); sisa = `amount - paidAmt`, dan ringkasan serta widget menghitung sisa.
+- Filter **Sembunyikan yang lunas** di tab Hutang (tersimpan per perangkat).
