@@ -77,7 +77,7 @@ object WalletStore {
         var t = 0L
         for (i in 0 until arr.length()) {
             val e = arr.optJSONObject(i) ?: continue
-            if (!e.optBoolean("titip", false)) t += e.optLong("amount") // uang titipan bukan milik sendiri
+            if (!e.optBoolean("titip", false) && !e.optBoolean("tf", false)) t += e.optLong("amount") // titipan dan uang transfer bukan uang tunai di dompet
         }
         return t
     }
