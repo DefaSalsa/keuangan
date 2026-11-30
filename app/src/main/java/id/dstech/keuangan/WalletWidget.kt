@@ -48,7 +48,7 @@ class WalletWidget : AppWidgetProvider() {
                         val o = arr.optJSONObject(i) ?: continue
                         val amount = o.optLong("amount")
                         list.add(CashEntry(o.optLong("id"), amount, o.optString("note"), o.optLong("at")))
-                        if (!o.optBoolean("titip", false)) {
+                        if (!o.optBoolean("titip", false) && !o.optBoolean("tf", false)) {
                             left += amount
                             if (amount < 0L && !o.optBoolean("start", false)) used += -amount
                         }
