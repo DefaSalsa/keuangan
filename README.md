@@ -191,3 +191,15 @@ app/src/main/java/id/dstech/keuangan/
 ## Cicilan hutang/piutang
 - Menu catatan: **Bayar cicilan** (sebagian, bisa dicatat ke Tunai), **Lunasi sisa**, **Riwayat cicilan**. Catatan memakai `paidAmt` dan `pays` (disimpan di cache, Firestore, dan state); sisa = `amount - paidAmt`, dan ringkasan serta widget menghitung sisa.
 - Filter **Sembunyikan yang lunas** di tab Hutang (tersimpan per perangkat).
+
+## Titipan (Dompet)
+- Tombol + di tab Titipan hanya untuk menerima titipan (nama, jumlah, catatan). Tombol Catat di kartu penitip dipakai untuk menerima titipan atau membeli (pakai uang dia atau uangku dulu). Dia ganti uang juga ada di form Catat (muncul kalau dia berutang). Kembalikan dan Ubah nama ada di kartu itu.
+- **Pakai uangku dulu**: catatan uang sendiri (`loan: true`, `who`) yang mengurangi sisa dompet dan mencatat utang penitip. **Dia ganti uang** mengembalikan uang itu. Sisa utang tampil di kartu penitip dan di layar Selesai pulang.
+- **Ubah nama** mengganti nama di semua catatan penitip itu di perjalanan aktif (nama yang sama dengan penitip lain akan digabung).
+- Ekspor: simpan ke Download/Keuangan atau bagikan. Android 8-9 meminta izin penyimpanan sekali.
+- **Tip** (di form Catat penitip): uang tambahan dari penitip untuk kamu. Tercatat sebagai uang masuk sendiri (`tip: true`), tidak mengurangi titipannya, dan ikut masuk Tunai saat pulang.
+- **Tip di Hutang Piutang**: kolom opsional di Bayar cicilan dan Lunasi sisa. Tip tidak mengurangi hutang, tersimpan di riwayat cicilan (`pays[].tip`), dan ditambahkan ke catatan Tunai (hutang: keluar, piutang: masuk).
+- **Diterima lewat Tunai/Transfer** (Terima titipan, Tip, Dia ganti uang): entri lewat transfer diberi `tf: true` dan label TF. Entri uang sendiri dengan `tf` tidak menambah sisa dompet dan tidak ikut masuk Tunai saat pulang (bukan uang tunai).
+- Di Hutang Piutang, saklar "Catat ke uang tunai" diganti pilihan **Dicatat lewat: Tunai | Transfer** (tambah catatan, bayar cicilan, lunasi sisa). Transfer tidak masuk riwayat Tunai.
+- Di Tabungan, saklar uang tunai (tujuan baru dan setor/tarik) juga diganti **Dicatat lewat: Tunai | Transfer**.
+- Ekspor per penitip dan satu perjalanan memuat talangan (Pakai uangku dulu), penggantian, dan tip, dengan label di keterangan dan ringkasan "Pakai uang sendiri / Sudah diganti / Masih berutang". Entri transfer diberi "(TF)".
