@@ -512,6 +512,21 @@
     return { get: function () { return b.getAttribute('data-on') === '1'; }, set: set, sub: function (t) { $('#' + id + '_s', sh.el).textContent = t; } };
   }
 
+  /** Pilihan Tunai atau Transfer: Tunai = ikut dicatat di riwayat Tunai, Transfer = tidak. */
+  function cashViaHtml(id, sub) {
+    return '<p class="mb-2 text-[12px] font-semibold text-mute">Dicatat lewat</p>' +
+      segHtml(id, '<i class="fa-solid fa-money-bill-wave mr-1.5"></i>Tunai', '<i class="fa-solid fa-building-columns mr-1.5"></i>Transfer', '#2979FF', '#2979FF') +
+      '<p id="' + id + '_s" class="-mt-1 mb-3 text-[12px] leading-snug text-mute">' + sub + '</p>' +
+      '<p id="' + id + '_e" class="hidden pl-1 text-[12px] font-semibold text-neg"></p>';
+  }
+  function cashViaInit(sh, id) {
+    var base = '', sg;
+    function show() { $('#' + id + '_s', sh.el).textContent = sg.get() === 1 ? 'Transfer tidak dicatat di riwayat Tunai.' : base; }
+    sg = segInit(sh.el, id, show);
+    sg.set(0);
+    return { get: function () { return sg.get() === 0; }, set: function (on) { sg.set(on ? 0 : 1); }, sub: function (t) { base = t; show(); } };
+  }
+
   /** Catatan otomatis di riwayat uang tunai. delta > 0 uang masuk, < 0 uang keluar. */
   function logCash(delta, note, at) {
     var now = Date.now();
@@ -527,24 +542,24 @@
     var rest = left(d);
     var out = d.iOwe; // melunasi hutang = uang keluar; piutang dibayar = uang masuk
     var html = '<p class="-mt-2 mb-3 text-[13px] text-mute">' + (d.iOwe ? 'Hutang ke ' : 'Piutang dari ') + esc(d.name) + ' • ' + rp(rest) + '</p>' +
-      toggleHtml('f_cash', 'Catat ke uang tunai', out ? 'Uang tunai berkurang ' + rp(rest) + ', riwayat dicatat otomatis.' : 'Uang tunai bertambah ' + rp(rest) + ', riwayat dicatat otomatis.') +
-      '<p id="f_cash_e" class="hidden pl-1 text-[12px] font-semibold text-neg"></p>';
+      fieldHtml('f_tip', 'fa-gift', out ? 'Tip untuk dia (Rp, opsional)' : 'Tip dari dia (Rp, opsional)', { money: true }) +
+      cashViaHtml('f_cash', out ? 'Uang tunai berkurang ' + rp(rest) + ', riwayat dicatat otomatis.' : 'Uang tunai bertambah ' + rp(rest) + ', riwayat dicatat otomatis.');
     var tg;
     openSheet('Lunasi sisa', html, [
       { label: 'Batal', kind: 'ghost' },
       { label: 'Lunasi sisa', kind: 'primary', fn: function (sh) {
         clearErr(sh);
-        var useCash = tg.get();
-        if (useCash && out && cashTotal() < rest) return fieldErr(sh, 'f_cash', 'Saldo tunai tidak cukup (' + rp(cashTotal()) + '). Matikan pilihan ini atau tambah tunai dulu.');
-        var n = Object.assign({}, d, { paid: true, paidAmt: d.amount, pays: (d.pays || []).concat(rest > 0 ? [{ amount: rest, at: Date.now() }] : []) });
+        var useCash = tg.get(), tip = num(val(sh, 'f_tip'));
+        if (useCash && out && cashTotal() < rest + tip) return fieldErr(sh, 'f_cash', 'Saldo tunai tidak cukup (' + rp(cashTotal()) + '). Pilih Transfer atau tambah tunai dulu.');
+        var n = Object.assign({}, d, { paid: true, paidAmt: d.amount, pays: (d.pays || []).concat(rest > 0 || tip > 0 ? [{ amount: rest, tip: tip, at: Date.now() }] : []) });
         if (!call(function () { return N.upsertDebt(JSON.stringify(n)); })) return false;
         renderDebts();
         if (useCash) {
-          logCash(out ? -rest : rest, withNote((out ? 'Bayar hutang ke ' : 'Terima piutang dari ') + d.name, d));
+          logCash(out ? -(rest + tip) : rest + tip, withNote((out ? 'Bayar hutang ke ' : 'Terima piutang dari ') + d.name, d) + (tip > 0 ? ' (termasuk tip ' + rp(tip) + ')' : ''));
           toast('Lunas, uang tunai ikut dicatat');
         } else toast('Ditandai lunas');
       } }
-    ], function (sh) { tg = toggleInit(sh, 'f_cash', true); });
+    ], function (sh) { moneyBind($('#f_tip', sh.el)); tg = cashViaInit(sh, 'f_cash'); tg.sub(out ? 'Uang tunai berkurang ' + rp(rest) + ', riwayat dicatat otomatis.' : 'Uang tunai bertambah ' + rp(rest) + ', riwayat dicatat otomatis.'); });
   }
 
   /** Bayar cicilan: sebagian dari sisa hutang/piutang. */
@@ -555,7 +570,8 @@
       '<div class="mb-3 flex flex-wrap gap-2">' + [['Setengah', Math.round(rest / 2)], ['Lunasi sisa', rest]].map(function (c) {
         return '<button type="button" data-v="' + c[1] + '" class="qk press rounded-xl border border-line px-3 py-1.5 text-[12px] font-bold text-brandlt">' + c[0] + ' • ' + rp(c[1]) + '</button>';
       }).join('') + '</div>' +
-      toggleHtml('f_cash', 'Catat ke uang tunai', out ? 'Uang tunai berkurang sebesar cicilan, riwayat dicatat otomatis.' : 'Uang tunai bertambah sebesar cicilan, riwayat dicatat otomatis.');
+      fieldHtml('f_tip', 'fa-gift', out ? 'Tip untuk dia (Rp, opsional)' : 'Tip dari dia (Rp, opsional)', { money: true }) +
+      cashViaHtml('f_cash', '');
     var tg;
     openSheet('Bayar cicilan', html, [
       { label: 'Batal', kind: 'ghost' },
@@ -564,18 +580,19 @@
         var a = num(val(sh, 'f_amt'));
         if (a <= 0) return fieldErr(sh, 'f_amt', 'Masukkan jumlah yang valid');
         if (a > rest) return fieldErr(sh, 'f_amt', 'Melebihi sisa (' + rp(rest) + ')');
-        var useCash = tg.get();
-        if (useCash && out && cashTotal() < a) return fieldErr(sh, 'f_cash', 'Saldo tunai tidak cukup (' + rp(cashTotal()) + '). Matikan pilihan ini atau tambah tunai dulu.');
+        var useCash = tg.get(), tip = num(val(sh, 'f_tip'));
+        if (useCash && out && cashTotal() < a + tip) return fieldErr(sh, 'f_cash', 'Saldo tunai tidak cukup (' + rp(cashTotal()) + '). Pilih Transfer atau tambah tunai dulu.');
         var paidAmt = (d.paidAmt || 0) + a;
-        var n = Object.assign({}, d, { paidAmt: paidAmt, paid: paidAmt >= d.amount, pays: (d.pays || []).concat([{ amount: a, at: Date.now() }]) });
+        var n = Object.assign({}, d, { paidAmt: paidAmt, paid: paidAmt >= d.amount, pays: (d.pays || []).concat([{ amount: a, tip: tip, at: Date.now() }]) });
         if (!call(function () { return N.upsertDebt(JSON.stringify(n)); })) return false;
         renderDebts();
-        if (useCash) logCash(out ? -a : a, withNote((out ? 'Cicil hutang ke ' : 'Terima cicilan dari ') + d.name, d));
+        if (useCash) logCash(out ? -(a + tip) : a + tip, withNote((out ? 'Cicil hutang ke ' : 'Terima cicilan dari ') + d.name, d) + (tip > 0 ? ' (termasuk tip ' + rp(tip) + ')' : ''));
         toast(n.paid ? 'Lunas' : 'Cicilan dicatat');
       } }
     ], function (sh) {
-      moneyBind($('#f_amt', sh.el));
-      tg = toggleInit(sh, 'f_cash', true);
+      moneyBind($('#f_amt', sh.el)); moneyBind($('#f_tip', sh.el));
+      tg = cashViaInit(sh, 'f_cash');
+      tg.sub(out ? 'Uang tunai berkurang sebesar cicilan, riwayat dicatat otomatis.' : 'Uang tunai bertambah sebesar cicilan, riwayat dicatat otomatis.');
       $$('.qk', sh.el).forEach(function (b) {
         b.addEventListener('click', function () { $('#f_amt', sh.el).value = dots(+b.getAttribute('data-v')); });
       });
@@ -584,7 +601,7 @@
 
   function paysSheet(d) {
     var rows = (d.pays || []).slice().reverse().map(function (p) {
-      return '<div class="flex items-center justify-between border-t border-line py-2.5 text-[14px]"><span class="text-mute">' + dayTitle(p.at) + '</span><b class="' + (d.iOwe ? 'text-neg' : 'text-pos') + '">' + rp(p.amount) + '</b></div>';
+      return '<div class="flex items-center justify-between border-t border-line py-2.5 text-[14px]"><span class="text-mute">' + dayTitle(p.at) + '</span><b class="' + (d.iOwe ? 'text-neg' : 'text-pos') + '">' + rp(p.amount) + (p.tip ? ' <span class="text-[11px] font-semibold text-brandlt">+ tip ' + rp(p.tip) + '</span>' : '') + '</b></div>';
     }).join('');
     openSheet('Riwayat cicilan', '<p class="-mt-2 mb-2 text-[13px] text-mute">' + esc(d.name) + ' • Total ' + rp(d.amount) + ' • Sudah dibayar ' + rp(d.paidAmt || 0) + ' • Sisa ' + rp(left(d)) + '</p>' + rows,
       [{ label: 'Tutup', kind: 'primary' }]);
@@ -595,7 +612,7 @@
       fieldHtml('f_note', 'fa-note-sticky', 'Catatan (opsional)') +
       '<p class="mb-1 pl-1 text-[12px] font-semibold text-mute">Janji dibayar kapan (opsional)</p>' + fieldHtml('f_due', 'fa-calendar-day', '', { type: 'date' }) +
       segHtml('f_type', '<i class="fa-solid fa-arrow-trend-down mr-1.5"></i>Hutang', '<i class="fa-solid fa-arrow-trend-up mr-1.5"></i>Piutang', '#FF5252', '#2ECC71') +
-      (d ? '' : toggleHtml('f_cash', 'Catat ke uang tunai', ''));
+      (d ? '' : cashViaHtml('f_cash', ''));
     var seg, tg;
     openSheet(d ? 'Ubah catatan' : 'Tambah hutang / piutang', html, [
       { label: 'Batal', kind: 'ghost' },
@@ -606,7 +623,7 @@
         if (amt <= 0) return fieldErr(sh, 'f_amt', 'Masukkan jumlah yang valid');
         var now = Date.now();
         var useCash = !d && tg.get(), owes = seg.get() === 0;
-        if (useCash && !owes && cashTotal() < amt) return fieldErr(sh, 'f_amt', 'Saldo tunai tidak cukup (' + rp(cashTotal()) + '). Matikan pilihan uang tunai atau tambah tunai dulu.');
+        if (useCash && !owes && cashTotal() < amt) return fieldErr(sh, 'f_amt', 'Saldo tunai tidak cukup (' + rp(cashTotal()) + '). Pilih Transfer atau tambah tunai dulu.');
         var n = { id: d ? d.id : now, name: name, amount: amt, note: val(sh, 'f_note').trim(), createdAt: d ? d.createdAt : now, paid: d ? d.paid : false, iOwe: seg.get() === 0, dueAt: fromInputDate(val(sh, 'f_due')), paidAmt: d ? (d.paidAmt || 0) : 0, pays: d ? (d.pays || []) : [] };
         if (d && amt < (d.paidAmt || 0)) return fieldErr(sh, 'f_amt', 'Jumlah kurang dari yang sudah dicicil (' + rp(d.paidAmt) + ')');
         if (d) n.paid = n.paidAmt >= amt;
@@ -626,7 +643,7 @@
         if (tg) tg.sub(v === 0 ? 'Saya menerima pinjaman: uang tunai bertambah, riwayat dicatat otomatis.' : 'Saya meminjamkan uang: uang tunai berkurang, riwayat dicatat otomatis.');
       }
       seg = segInit(sh.el, 'f_type', cashHint);
-      if (!d) { tg = toggleInit(sh, 'f_cash', true); cashHint(0); }
+      if (!d) { tg = cashViaInit(sh, 'f_cash'); cashHint(0); }
       if (d) { $('#f_name', sh.el).value = d.name; $('#f_amt', sh.el).value = dots(d.amount); $('#f_note', sh.el).value = d.note; if (d.dueAt) $('#f_due', sh.el).value = toInputDate(d.dueAt); seg.set(d.iOwe ? 0 : 1); }
       else if (ui.filter === 2) seg.set(1);
     });
@@ -684,7 +701,7 @@
     var g = goalById(gid); if (!g) return;
     var seg, tg;
     var html = '<p class="-mt-2 mb-3 text-[13px] text-mute">' + DAYS_FULL[new Date(ts).getDay()] + ', ' + dateId(ts) + ' • terkumpul ' + rp(saved(g)) + ' dari ' + rp(g.target) + '</p>' +
-      fieldHtml('f_amt', 'fa-coins', 'Jumlah (Rp)', { money: true }) + '<div id="f_sug" class="-mt-1 mb-3 flex flex-wrap gap-2"></div>' + fieldHtml('f_note', 'fa-note-sticky', 'Catatan (opsional)') +
+      fieldHtml('f_amt', 'fa-coins', 'Jumlah (Rp)', { money: true }) + '<div id="f_sug" class="-mt-1 mb-3 flex flex-wrap gap-2 empty:hidden"></div>' + fieldHtml('f_note', 'fa-note-sticky', 'Catatan (opsional)') +
       segHtml('f_type', '<i class="fa-solid fa-circle-plus mr-1.5"></i>Setor', '<i class="fa-solid fa-circle-minus mr-1.5"></i>Tarik', '#2ECC71', '#FF5252') +
       toggleHtml('f_cash', 'Ambil dari uang tunai', '');
     function back() { setTimeout(function () { historySheet(gid); }, 240); }
@@ -1080,17 +1097,18 @@
   /** own = uang sendiri (termasuk uang bawaan), tit = uang titipan orang lain. */
   function bal(entries) {
     var o = 0, t = 0;
-    entries.forEach(function (x) { if (x.titip) t += x.amount; else o += x.amount; });
+    entries.forEach(function (x) { if (x.titip) t += x.amount; else if (!x.tf) o += x.amount; }); // tf = diterima lewat transfer, bukan uang tunai
     return { own: o, tit: t };
   }
   /** Saldo titipan per orang (nama tidak peka huruf besar/kecil), urutan sesuai kemunculan. */
   function titMap(entries) {
     var m = {}, order = [];
     entries.forEach(function (x) {
-      if (!x.titip) return;
+      if (!x.titip && !x.loan) return;
       var nm = (x.who || '').trim(), k = nm.toLowerCase();
-      if (!m[k]) { m[k] = { name: nm || 'Tanpa nama', amt: 0 }; order.push(k); }
-      m[k].amt += x.amount;
+      if (!m[k]) { m[k] = { name: nm || 'Tanpa nama', amt: 0, owed: 0 }; order.push(k); }
+      // loan = uang sendiri yang dipakai lebih dulu untuk penitip: amount minus = dia berutang, plus = dia mengganti
+      if (x.loan) m[k].owed -= x.amount; else m[k].amt += x.amount;
     });
     return order.map(function (k) { return m[k]; });
   }
@@ -1105,6 +1123,8 @@
   function spentOf(entries) { return sum(entries.filter(function (e) { return e.amount < 0 && !e.start && !e.titip; }), function (e) { return -e.amount; }); }
   function wSpent() { var w = wal(); return w ? spentOf(w.entries) : 0; }
   function hasTitip(entries) { return entries.some(function (e) { return e.titip; }); }
+  /** Catatan milik satu penitip: uang titipannya dan talangan dari uang sendiri. */
+  function isFor(e, name) { return (e.titip || e.loan || e.tip) && (e.who || '').trim().toLowerCase() === (name === 'Tanpa nama' ? '' : name).toLowerCase(); }
 
   function saveWallet(w) {
     var ok = call(function () { return N.saveWallet(JSON.stringify(w)); });
@@ -1115,11 +1135,14 @@
   /** Satu baris catatan dompet; ro = hanya lihat (riwayat perjalanan). */
   function wRow(e, ro, nopill) {
     var inn = e.amount >= 0;
-    var icon = e.start ? 'fa-suitcase-rolling' : (e.titip ? 'fa-hand-holding-hand' : (inn ? 'fa-arrow-down' : 'fa-arrow-up'));
+    var icon = e.start ? 'fa-suitcase-rolling' : (e.tip ? 'fa-gift' : e.loan ? 'fa-hand-holding-dollar' : e.titip ? 'fa-hand-holding-hand' : (inn ? 'fa-arrow-down' : 'fa-arrow-up'));
     var tap = !ro && !e.start;
     return '<div ' + (tap ? 'data-id="' + e.id + '" ' : '') + 'class="card ' + (tap ? 'press cursor-pointer ' : '') + 'flex items-center gap-3 px-4 py-3.5">' +
       '<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[15px] ' + (inn ? 'bg-pos/15 text-pos' : 'bg-neg/15 text-neg') + '"><i class="fa-solid ' + icon + '"></i></div>' +
-      '<div class="flex min-w-0 flex-1 items-center gap-2"><p class="truncate text-[15px] font-bold">' + esc(e.note || (inn ? 'Uang masuk' : 'Uang keluar')) + '</p>' +
+      '<div class="flex min-w-0 flex-1 items-center gap-2"><p class="truncate text-[15px] font-bold">' + esc(e.note || (e.tip ? 'Tip' : e.loan ? (inn ? 'Ganti uang' : 'Pakai uang sendiri') : (inn ? 'Uang masuk' : 'Uang keluar'))) + '</p>' +
+      (e.tf ? '<span class="shrink-0 rounded-full border border-brand/40 px-2 py-0.5 text-[10px] font-semibold text-brandlt">TF</span>' : '') +
+      (e.tip && !nopill ? '<span class="max-w-[110px] shrink-0 truncate rounded-full border border-brand/40 px-2 py-0.5 text-[10px] font-semibold text-brandlt">Tip' + (e.who ? ' • ' + esc(e.who) : '') + '</span>' : '') +
+      (e.loan && !nopill ? '<span class="max-w-[110px] shrink-0 truncate rounded-full border border-brand/40 px-2 py-0.5 text-[10px] font-semibold text-brandlt">' + (e.amount < 0 ? 'Talangan' : 'Ganti') + (e.who ? ' • ' + esc(e.who) : '') + '</span>' : '') +
       (e.titip && !nopill ? '<span class="max-w-[110px] shrink-0 truncate rounded-full border border-brand/40 px-2 py-0.5 text-[10px] font-semibold text-brandlt">Titipan' + (e.who ? ' • ' + esc(e.who) : '') + '</span>' : '') + '</div>' +
       '<p class="text-[15px] font-bold ' + (inn ? 'text-pos' : 'text-neg') + '">' + (inn ? '+ ' : '- ') + rp(Math.abs(e.amount)) + '</p></div>';
   }
@@ -1155,10 +1178,10 @@
       var ppl = titMap(w.entries);
       el.innerHTML = ppl.length ? '<div class="flex items-center px-1 text-[13px] text-mute"><span class="flex-1 font-semibold">Total titipan belum terpakai</span><b class="text-fg">' + rp(wTit()) + '</b></div>' +
         ppl.map(function (x, i) {
-          var cnt = w.entries.filter(function (e) { return e.titip && (e.who || '').trim().toLowerCase() === (x.name === 'Tanpa nama' ? '' : x.name.toLowerCase()); }).length;
+          var cnt = w.entries.filter(function (e) { return isFor(e, x.name); }).length;
           return '<div data-p="' + i + '" class="card press flex cursor-pointer items-center gap-3 px-4 py-3.5">' +
             '<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand/15 text-[15px] font-bold text-brandlt">' + esc(x.name.charAt(0).toUpperCase()) + '</div>' +
-            '<div class="min-w-0 flex-1"><p class="truncate text-[15px] font-bold">' + esc(x.name) + '</p><p class="mt-0.5 text-[12px] text-mute">' + cnt + ' catatan</p></div>' +
+            '<div class="min-w-0 flex-1"><p class="truncate text-[15px] font-bold">' + esc(x.name) + '</p><p class="mt-0.5 text-[12px] text-mute">' + cnt + ' catatan' + (x.owed > 0 ? ' • <span class="font-semibold text-brandlt">Berutang ' + rp(x.owed) + '</span>' : '') + '</p></div>' +
             '<div class="text-right"><p class="text-[11px] text-mute">Sisa</p><p class="text-[14px] font-bold ' + (x.amt > 0 ? 'text-fg' : 'text-mute') + '">' + rp(x.amt) + '</p></div></div>';
         }).join('') : emptyHtml('fa-hand-holding-hand', 'Belum ada uang titipan.<br>Ketuk + untuk mencatat uang dari yang menitip.');
     } else {
@@ -1204,72 +1227,155 @@
    * Catatan dompet. Uang sendiri dan uang titipan punya form dan riwayat terpisah:
    * forceTitip = true untuk titipan, who0 = nama yang sudah dipilih (menambah titipan orang yang sama).
    */
-  function walletForm(e, forceTitip, who0) {
+  function walletForm(e, forceTitip, who0, mode) {
+    // mode (catatan baru): 'in' terima titipan, 'out' dipakai dari uang titipan, 'loan' pakai uang sendiri dulu, 'repay' penitip mengganti.
+    if (e) mode = e.loan ? (e.amount < 0 ? 'loan' : 'repay') : '';
     var seg, titip = e ? !!e.titip : !!forceTitip, quick = !!(wal() && wal().quick);
-    var info = titip ? 'Total titipan: ' + rp(wTit()) : (quick ? 'Terpakai: ' + rp(wSpent()) : 'Sisa dompet: ' + rp(wTotal()));
+    var loanM = mode === 'loan' || mode === 'repay';
+    var canLoan = !e && mode === 'in' && !who0, loanTg = null, srcSeg = null, kind = 'in';
+    var owedNow = mode === 'person' ? (titMap(wal() ? wal().entries : []).filter(function (x) { return x.name === (who0 || 'Tanpa nama'); })[0] || { owed: 0 }).owed : 0;
+    var kinds = [['in', 'fa-arrow-down', 'Terima titipan'], ['buy', 'fa-cart-shopping', 'Beli'], ['tip', 'fa-gift', 'Tip']].concat(owedNow > 0 ? [['repay', 'fa-rotate-left', 'Dia ganti uang']] : []);
+    var kindMk = mode === 'person' ? '<div id="f_kind" class="mb-3 flex gap-2">' + kinds.map(function (k) { return '<button type="button" data-k="' + k[0] + '" class="kd press flex-1 rounded-2xl border border-line bg-surface px-1 py-2.5 text-[12px] font-bold"><i class="fa-solid ' + k[1] + ' mr-1"></i>' + k[2] + '</button>'; }).join('') + '</div>' : '';
+    if (loanM) titip = false;
+    var fixed = !!mode && (mode !== 'in' || !!who0); // nama sudah ditentukan (dibuka dari nama penitip)
+    var forceSeg = mode === 'in' ? 0 : (mode === 'out' || mode === 'loan' ? 1 : (mode === 'repay' ? 0 : -1));
+    var info = loanM ? 'Sisa dompet: ' + rp(wTotal()) : (titip ? 'Total titipan: ' + rp(wTit()) : (quick ? 'Terpakai: ' + rp(wSpent()) : 'Sisa dompet: ' + rp(wTotal())));
+    var segMk = segHtml('f_type', '<i class="fa-solid fa-arrow-down mr-1.5"></i>' + (titip ? 'Terima titipan' : 'Tambah uang'), '<i class="fa-solid fa-arrow-up mr-1.5"></i>' + (titip ? 'Dipakai beli' : 'Pengeluaran'), '#2ECC71', '#FF5252');
+    var whoMk = (titip || loanM) ? fieldHtml('f_who', 'fa-user', 'Nama yang menitip (mis. Budi)') + (mode === 'in' || (e && titip) ? '<div id="f_who_sug" class="-mt-1 mb-3 flex flex-wrap gap-2 empty:hidden"></div>' : '') : '';
+    var canVia = mode === 'person' || (mode === 'in' && !who0) || !!(e && e.amount > 0 && (e.titip || e.tip || e.loan));
+    var viaMk = canVia ? '<div id="f_via_box"><p class="mb-2 text-[12px] font-semibold text-mute">Diterima lewat</p>' + segHtml('f_via', '<i class="fa-solid fa-money-bill-wave mr-1.5"></i>Tunai', '<i class="fa-solid fa-building-columns mr-1.5"></i>Transfer', '#2979FF', '#2979FF') + '</div>' : '';
+    var srcMk = mode === 'person' ? '<div id="f_src_box" class="hidden"><p class="-mt-1 mb-2 text-[12px] font-semibold text-mute">Beli pakai</p>' + segHtml('f_src', '<i class="fa-solid fa-hand-holding-hand mr-1.5"></i>Uang dia', '<i class="fa-solid fa-wallet mr-1.5"></i>Uangku dulu', '#2979FF', '#2979FF') + '</div>' : '';
     var html = fieldHtml('f_amt', 'fa-coins', 'Jumlah (Rp)', { money: true }) +
-      (titip ? fieldHtml('f_who', 'fa-user', 'Nama yang menitip (mis. Budi)') + '<div id="f_who_sug" class="-mt-1 mb-3 flex flex-wrap gap-2"></div>' : '') +
+      (fixed ? '<div class="hidden">' + whoMk + '</div>' : whoMk) +
       fieldHtml('f_note', 'fa-note-sticky', 'Dari mana (mis. transfer, ATM)') +
-      segHtml('f_type', '<i class="fa-solid fa-arrow-down mr-1.5"></i>' + (titip ? 'Terima titipan' : 'Tambah uang'), '<i class="fa-solid fa-arrow-up mr-1.5"></i>' + (titip ? 'Dipakai beli' : 'Pengeluaran'), '#2ECC71', '#FF5252') +
-      '<p class="mb-1 flex items-center gap-2 text-[12px] text-mute"><i class="fa-solid ' + (titip ? 'fa-hand-holding-hand' : 'fa-suitcase-rolling') + '"></i>' + info + '</p>';
-    openSheet(e ? (titip ? 'Ubah titipan' : 'Ubah catatan') : (titip ? 'Uang titipan' : 'Catat dompet'), html, [
+      (canLoan ? toggleHtml('f_loan', 'Pakai uangku dulu', 'Uang sendiri dipakai lebih dulu, penitip berutang ke kamu.') : '') +
+      (forceSeg >= 0 || mode === 'person' ? '<div class="hidden">' + segMk + '</div>' : segMk) + kindMk + srcMk + viaMk +
+      '<p class="mb-1 flex items-center gap-2 text-[12px] text-mute"><i class="fa-solid ' + (loanM ? 'fa-hand-holding-dollar' : (titip ? 'fa-hand-holding-hand' : 'fa-suitcase-rolling')) + '"></i>' + info + '</p>';
+    var viaSeg = null;
+    var who1 = who0 || (e && e.who) || '';
+    var title = e ? (loanM ? 'Ubah talangan' : (titip ? 'Ubah titipan' : 'Ubah catatan')) :
+      (mode === 'person' ? 'Catat • ' + who1 : mode === 'in' ? 'Terima titipan' : mode === 'out' ? 'Dipakai beli • ' + who1 : mode === 'loan' ? 'Pakai uangku dulu • ' + who1 : mode === 'repay' ? 'Dia ganti uang • ' + who1 : (titip ? 'Uang titipan' : 'Catat dompet'));
+    function ln0() { return loanTg ? !!loanTg.get() : !!(srcSeg && seg && seg.get() === 1 && srcSeg.get() === 1); }
+    openSheet(title, html, [
       { label: 'Batal', kind: 'ghost' },
       { label: 'Simpan', kind: 'primary', fn: function (sh) {
         clearErr(sh);
         var w = wal(); if (!w) return;
-        var out = seg.get() === 1, a = num(val(sh, 'f_amt')), note = val(sh, 'f_note').trim();
-        var who = titip ? val(sh, 'f_who').trim() : '';
+        var rp0 = kind === 'repay', tp0 = kind === 'tip';
+        var tt = (ln0() || rp0 || tp0) ? false : titip, lm = ln0() || rp0 || loanM, mode2 = rp0 ? 'repay' : (ln0() ? 'loan' : mode);
+        var ln = ln0(), out = ln || (!rp0 && seg.get() === 1), a = num(val(sh, 'f_amt')), note = val(sh, 'f_note').trim();
+        var who = (tt || lm || tp0) ? val(sh, 'f_who').trim() : '';
         if (a <= 0) return fieldErr(sh, 'f_amt', 'Masukkan jumlah yang valid');
-        if (titip && !who) return fieldErr(sh, 'f_who', 'Isi nama yang menitip');
-        if (titip && !out && !note) return fieldErr(sh, 'f_note', 'Isi titip apa (mis. beli rokok)');
+        if ((tt || lm) && !who) return fieldErr(sh, 'f_who', 'Isi nama yang menitip');
+        if (tt && !out && !note) return fieldErr(sh, 'f_note', 'Isi titip apa (mis. beli rokok)');
         if (out && !note) return fieldErr(sh, 'f_note', 'Isi beli apa atau untuk apa uangnya');
         var now = Date.now();
         var n = e ? Object.assign({}, e, { amount: out ? -a : a, note: note }) : { id: now, amount: out ? -a : a, note: note, at: now };
-        if (titip) { n.titip = true; n.who = who; }
+        if (tt) { n.titip = true; n.who = who; }
+        if (viaSeg) { if (!out && !ln && viaSeg.get() === 1) n.tf = true; else delete n.tf; }
+        if (tp0) { n.tip = true; n.who = who; if (!note) n.note = 'Tip dari ' + who; }
+        if (lm) { n.loan = true; n.who = who; if (!note && !out) n.note = 'Ganti uang'; }
         var list = e ? w.entries.map(function (x) { return x.id === e.id ? n : x; }) : w.entries.concat([n]);
         var b = bal(list);
         var neg = titMap(list).filter(function (x) { return x.amt < 0; })[0];
         if (neg) return fieldErr(sh, 'f_amt', 'Melebihi titipan ' + neg.name + (n.titip && n.amount < 0 ? ' (sisa ' + rp(Math.max(0, neg.amt - n.amount)) + ')' : ''));
+        var over = titMap(list).filter(function (x) { return x.owed < 0; })[0];
+        if (over) return fieldErr(sh, 'f_amt', 'Melebihi utang ' + over.name + ' (' + rp(Math.max(0, over.owed + a)) + ')');
         if (!quick && b.own < 0) return fieldErr(sh, 'f_amt', e ? 'Sisa dompet jadi minus' : 'Melebihi sisa dompet');
         if (!saveWallet(Object.assign({}, w, { entries: list }))) return false;
-        toast(e ? 'Perubahan disimpan' : (titip ? (out ? 'Pemakaian titipan dicatat' : 'Uang titipan dicatat') : (out ? 'Pengeluaran dicatat' : 'Uang ditambahkan')));
+        toast(e ? 'Perubahan disimpan' : (tp0 ? 'Tip dicatat' : mode2 === 'loan' ? 'Talangan dicatat' : mode2 === 'repay' ? 'Penggantian dicatat' : (tt ? (out ? 'Pemakaian titipan dicatat' : 'Uang titipan dicatat') : (out ? 'Pengeluaran dicatat' : 'Uang ditambahkan'))));
       } }
     ], function (sh) {
       moneyBind($('#f_amt', sh.el));
       function refresh() {
         var out = seg && seg.get() === 1;
-        $('#f_note', sh.el).placeholder = titip ? (out ? 'Dibelikan apa (mis. rokok)' : 'Titip apa (mis. beli rokok)') : (out ? 'Beli apa (mis. makan siang)' : 'Dari mana (mis. transfer, ATM)');
-        if (!titip) return;
-        var names = titMap(wal() ? wal().entries : []).filter(function (x) { return out ? x.amt > 0 : true; });
+        $('#f_note', sh.el).placeholder = loanM ? (out ? 'Beli apa (mis. makan siang)' : 'Keterangan (opsional)') : titip ? (out ? 'Dibelikan apa (mis. rokok)' : 'Titip apa (mis. beli rokok)') : (out ? 'Beli apa (mis. makan siang)' : 'Dari mana (mis. transfer, ATM)');
         var sug = $('#f_who_sug', sh.el);
-        sug.innerHTML = names.map(function (x, i) { return '<button type="button" data-w="' + i + '" class="press rounded-full border border-brand/50 bg-brand/10 px-3 py-1.5 text-[12px] font-semibold text-brandlt">' + esc(x.name) + (out ? ' • ' + rp(x.amt) : '') + '</button>'; }).join('');
+        if (!sug) return;
+        var names = titMap(wal() ? wal().entries : []);
+        sug.innerHTML = names.map(function (x, i) { return '<button type="button" data-w="' + i + '" class="press rounded-full border border-brand/50 bg-brand/10 px-3 py-1.5 text-[12px] font-semibold text-brandlt">' + esc(x.name) + '</button>'; }).join('');
         $$('button[data-w]', sug).forEach(function (bt) {
           bt.addEventListener('click', function () { $('#f_who', sh.el).value = names[+bt.getAttribute('data-w')].name; });
         });
       }
-      seg = segInit(sh.el, 'f_type', refresh);
-      if (e) { $('#f_amt', sh.el).value = dots(Math.abs(e.amount)); $('#f_note', sh.el).value = e.note; if (titip) $('#f_who', sh.el).value = e.who || ''; seg.set(e.amount >= 0 ? 0 : 1); }
-      else if (who0) $('#f_who', sh.el).value = who0;
+      function syncVia() {
+        var bx = $('#f_via_box', sh.el);
+        if (bx) bx.classList.toggle('hidden', !!(seg && seg.get() === 1) || ln0());
+      }
+      if (canLoan) loanTg = toggleInit(sh, 'f_loan', false, function (on) { syncVia(); $('#f_note', sh.el).placeholder = on ? 'Beli apa (mis. makan siang)' : 'Titip apa (mis. beli rokok)'; });
+      seg = segInit(sh.el, 'f_type', function (v) { var bx = $('#f_src_box', sh.el); if (bx) bx.classList.toggle('hidden', v !== 1); refresh(); syncVia(); });
+      if (canVia) viaSeg = segInit(sh.el, 'f_via');
+      if (mode === 'person') {
+        var kb = $$('#f_kind .kd', sh.el);
+        var markK = function () { kb.forEach(function (b) { var on = b.getAttribute('data-k') === kind; b.style.borderColor = on ? '#2979FF' : ''; b.style.background = on ? '#2979FF' : ''; b.style.color = on ? '#fff' : ''; }); };
+        kb.forEach(function (b) {
+          b.addEventListener('click', function () {
+            kind = b.getAttribute('data-k'); markK();
+            seg.set(kind === 'buy' ? 1 : 0);
+            $('#f_note', sh.el).placeholder = kind === 'repay' || kind === 'tip' ? 'Keterangan (opsional)' : (kind === 'buy' ? 'Dibelikan apa (mis. rokok)' : 'Titip apa (mis. beli rokok)');
+          });
+        });
+        markK();
+      }
+      if (mode === 'person') srcSeg = segInit(sh.el, 'f_src', function (v) { $('#f_note', sh.el).placeholder = v === 1 ? 'Beli apa (mis. makan siang)' : 'Dibelikan apa (mis. rokok)'; });
+      if (e) { $('#f_amt', sh.el).value = dots(Math.abs(e.amount)); $('#f_note', sh.el).value = e.note; if (titip || loanM) $('#f_who', sh.el).value = e.who || ''; seg.set(e.amount >= 0 ? 0 : 1); }
+      else { if (srcSeg) srcSeg.set(0); if (forceSeg >= 0) seg.set(forceSeg); if (who1 && (titip || loanM)) $('#f_who', sh.el).value = who1; }
+      if (viaSeg) viaSeg.set(e && e.tf ? 1 : 0);
+      syncVia();
       refresh();
     });
   }
 
-  /** Riwayat satu orang yang menitip: sisa, semua catatannya, tambah titipan, atau kembalikan. */
+  /** Ubah nama penitip: semua catatannya (titipan dan talangan) ikut berganti. Nama yang sama dengan penitip lain akan digabung. */
+  function renameForm(name) {
+    var html = fieldHtml('f_name', 'fa-user', 'Nama baru');
+    openSheet('Ubah nama penitip', html, [
+      { label: 'Batal', kind: 'ghost' },
+      { label: 'Simpan', kind: 'primary', fn: function (sh) {
+        clearErr(sh);
+        var w = wal(); if (!w) return;
+        var nn = val(sh, 'f_name').trim();
+        if (!nn) return fieldErr(sh, 'f_name', 'Isi nama dulu');
+        var list = w.entries.map(function (x) { return isFor(x, name) ? Object.assign({}, x, { who: nn }) : x; });
+        if (!saveWallet(Object.assign({}, w, { entries: list }))) return false;
+        toast('Nama diubah');
+        setTimeout(function () { personSheet(nn); }, 250);
+      } }
+    ], function (sh) {
+      $('#f_name', sh.el).value = name === 'Tanpa nama' ? '' : name;
+    });
+  }
+
+  /** Riwayat satu penitip: sisa titipan, utang talangan, semua catatannya, dan semua aksinya. */
   function personSheet(name) {
     var w = wal(); if (!w) return;
-    var key = (name === 'Tanpa nama' ? '' : name).toLowerCase();
-    var rows = w.entries.filter(function (e) { return e.titip && (e.who || '').trim().toLowerCase() === key; }).sort(function (a, b) { return b.at - a.at || b.id - a.id; });
-    var left = sum(rows, function (e) { return e.amount; });
-    var html = '<div class="mb-3 flex items-center rounded-2xl border border-line bg-surface px-4 py-3"><div class="flex-1"><p class="text-[12px] text-mute">Sisa titipan belum terpakai</p><p class="mt-0.5 text-[20px] font-bold text-fg">' + rp(left) + '</p></div>' +
+    var rows = w.entries.filter(function (e) { return isFor(e, name); }).sort(function (a, b) { return b.at - a.at || b.id - a.id; });
+    var me = titMap(w.entries).filter(function (x) { return x.name === name; })[0] || { amt: 0, owed: 0 };
+    var left = me.amt, owed = me.owed;
+    function act(k, icon, label) { return '<button data-a="' + k + '" class="press flex items-center justify-center gap-2 rounded-2xl border border-line bg-surface px-3 py-2.5 text-[12px] font-bold"><i class="fa-solid ' + icon + ' text-brandlt"></i>' + label + '</button>'; }
+    var html = '<div class="mb-3 flex items-center rounded-2xl border border-line bg-surface px-4 py-3"><div class="flex-1"><p class="text-[12px] text-mute">Sisa titipan belum terpakai</p><p class="mt-0.5 text-[20px] font-bold text-fg">' + rp(left) + '</p>' +
+      (owed > 0 ? '<p class="mt-1 text-[12px] font-semibold text-brandlt">Berutang ke kamu ' + rp(owed) + ' (pakai uangmu dulu)</p>' : '') + '</div>' +
       '<button data-exp class="press flex items-center gap-1.5 rounded-full border border-brand/50 bg-brand/10 px-3.5 py-2 text-[12px] font-bold text-brandlt"><i class="fa-solid fa-file-export"></i>Ekspor</button></div>' +
+      '<div class="mb-3 grid grid-cols-2 gap-2">' +
+      (left > 0 ? act('ret', 'fa-hand-holding-hand', 'Kembalikan') : '') + act('ren', 'fa-pen', 'Ubah nama') + '</div>' +
       '<div class="flex flex-col gap-2">' + groupedByDay(rows, function (e) { return e.at; }, function (e) { return wRow(e, false, true); }) + '</div>';
-    var btns = [{ label: 'Tutup', kind: 'ghost' }];
-    if (left > 0) btns.push({ label: 'Kembalikan', kind: 'ghost', fn: function () { returnForm({ name: name, amt: left }); } });
-    btns.push({ label: 'Tambah', kind: 'primary', fn: function () { walletForm(null, true, name === 'Tanpa nama' ? '' : name); } });
-    openSheet('Titipan • ' + name, html, btns, function (sh) {
+    var who = name === 'Tanpa nama' ? '' : name;
+    openSheet('Titipan • ' + name, html, [
+      { label: 'Tutup', kind: 'ghost' },
+      { label: 'Catat', kind: 'primary', fn: function () { walletForm(null, true, who, 'person'); } }
+    ], function (sh) {
       $('[data-exp]', sh.el).addEventListener('click', function () {
         var at = activeTrip();
         sh.close(function () { if (at) exportSheet(at, 'p:' + name); });
+      });
+      $$('[data-a]', sh.el).forEach(function (bt) {
+        bt.addEventListener('click', function () {
+          var k = bt.getAttribute('data-a');
+          sh.close(function () {
+            if (k === 'ret') returnForm({ name: name, amt: left });
+            else renameForm(name);
+          });
+        });
       });
       $$('[data-id]', sh.el).forEach(function (c) {
         c.addEventListener('click', function () {
@@ -1311,7 +1417,7 @@
       { icon: 'fa-trash', label: 'Hapus', danger: true, fn: function () {
         confirmSheet('Hapus catatan?', 'Sisa dompet ikut menyesuaikan.', 'Hapus', function () {
           var rest = w.entries.filter(function (x) { return x.id !== id; }), b = bal(rest);
-          if (titMap(rest).some(function (x) { return x.amt < 0; }) || (!w.quick && b.own < 0)) { toast('Gagal: saldo jadi minus', 'err'); return; }
+          if (titMap(rest).some(function (x) { return x.amt < 0 || x.owed < 0; }) || (!w.quick && b.own < 0)) { toast('Gagal: saldo jadi minus', 'err'); return; }
           removeCard('#w_list', id, function () { saveWallet(Object.assign({}, w, { entries: rest })); });
         });
       } }
@@ -1323,15 +1429,17 @@
     var w = wal(); if (!w) return;
     var start = w.entries.filter(function (x) { return x.start; })[0];
     // Uang titipan bukan uang sendiri, jadi tidak ikut masuk ke Tunai.
-    var rest = w.entries.filter(function (x) { return !x.start && !x.titip; }).sort(function (a, b) { return a.at - b.at || a.id - b.id; });
+    var rest = w.entries.filter(function (x) { return !x.start && !x.titip && !x.tf; }).sort(function (a, b) { return a.at - b.at || a.id - b.id; });
     // Uang bawaan hanya masuk ke Tunai bila bukan diambil dari Tunai (uang dari luar), atau perjalanan versi lama yang sudah mencatat pengurangannya.
     var giveBack = !!start && w.fromCash !== true;
     var b = bal(w.entries);
     var left = titMap(w.entries).filter(function (x) { return x.amt > 0; });
+    var owedBy = titMap(w.entries).filter(function (x) { return x.owed > 0; });
     var net = w.quick ? b.own : b.own;
     var html = '<p class="-mt-2 mb-3 text-[13px] text-mute">' + esc(w.name) + ' • sejak ' + dateId(w.startAt) + '</p>' +
       '<div class="mb-3 rounded-2xl border border-line bg-surface px-4 py-3"><p class="text-[12px] text-mute">' + (w.quick ? 'Selisih yang masuk ke Tunai (pemasukan - pengeluaran)' : 'Sisa uang yang masuk ke Tunai') + '</p><p class="mt-0.5 text-[20px] font-bold text-fg">' + (net < 0 ? '- ' : '') + rp(Math.abs(net)) + '</p></div>' +
       (left.length ? '<div class="mb-3 rounded-2xl border border-brand/40 bg-surface px-4 py-3"><p class="mb-1 flex items-center gap-2 text-[12px] font-semibold text-mute"><i class="fa-solid fa-hand-holding-hand text-brandlt"></i>Titipan yang belum terpakai, kembalikan ke:</p>' + titLines(left) + '<p class="mt-1 text-[12px] text-mute">Uang ini tidak masuk ke Tunai.</p></div>' : '') +
+      (owedBy.length ? '<div class="mb-3 rounded-2xl border border-line bg-surface px-4 py-3"><p class="mb-1 flex items-center gap-2 text-[12px] font-semibold text-mute"><i class="fa-solid fa-hand-holding-dollar text-brandlt"></i>Belum mengganti uangmu:</p>' + owedBy.map(function (x) { return '<div class="flex items-center py-1 text-[13px]"><span class="flex-1 text-note">' + esc(x.name) + '</span><b>' + rp(x.owed) + '</b></div>'; }).join('') + '</div>' : '') +
       '<p class="text-[13px] leading-relaxed text-note">' + (rest.length + (giveBack ? 1 : 0)) + ' catatan perjalanan ikut masuk ke riwayat Tunai. Perjalanan ini disimpan di riwayat perjalanan, lalu dompet dikosongkan.</p>';
     openSheet('Selesai pulang?', html, [
       { label: 'Batal', kind: 'ghost' },
@@ -1393,7 +1501,7 @@
       (ownRows.length ? '<div class="flex flex-col gap-2">' + groupedByDay(ownRows, function (e) { return e.at; }, function (e) { return wRow(e, true, true); }) + '</div>' : '<p class="py-3 text-center text-[13px] text-mute">Tidak ada catatan.</p>');
     titMap(t.entries).forEach(function (x) {
       var key = (x.name === 'Tanpa nama' ? '' : x.name).toLowerCase();
-      var pr = t.entries.filter(function (e) { return e.titip && (e.who || '').trim().toLowerCase() === key; }).sort(byAt);
+      var pr = t.entries.filter(function (e) { return isFor(e, x.name); }).sort(byAt);
       list += '<p class="mb-1 mt-4 pl-1 text-[13px] font-bold text-brandlt">Titipan • ' + esc(x.name) + '</p><div class="flex flex-col gap-2">' + groupedByDay(pr, function (e) { return e.at; }, function (e) { return wRow(e, true, true); }) + '</div>';
     });
     var expBtn = '<button data-exp class="press mb-4 flex w-full items-center justify-center gap-2 rounded-2xl border border-brand/50 bg-brand/10 py-3 text-[14px] font-bold text-brandlt"><i class="fa-solid fa-file-export"></i>Ekspor PNG atau PDF</button>';
@@ -1536,7 +1644,7 @@
 
   function scopeLabel(scope) { return scope === 'own' ? 'UangSendiri' : (scope === 'all' ? 'Semua' : 'Titipan_' + scope.slice(2)); }
 
-  function exportRun(t, scope, fmt, dark) {
+  function exportRun(t, scope, fmt, dark, share) {
     var pages;
     try { pages = drawDoc(exportModel(t, scope), fmt === 'pdf' ? EXP_PAGE_H : 0, !!dark); }
     catch (e) { toast('Gagal membuat gambar: ' + (e && e.message ? e.message : e), 'err'); return; }
@@ -1545,7 +1653,7 @@
     var stamp = d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2);
     var name = 'Dompet_' + t.name + '_' + scopeLabel(scope) + '_' + stamp + (fmt === 'pdf' ? '.pdf' : '.png');
     var r = '';
-    try { r = N.exportFile(JSON.stringify(b64), name, fmt === 'pdf' ? 'application/pdf' : 'image/png'); }
+    try { r = N.exportFile(JSON.stringify(b64), name, fmt === 'pdf' ? 'application/pdf' : 'image/png', share ? 'share' : 'save'); }
     catch (e) { r = 'err:' + (e && e.message ? e.message : e); }
     if (r.indexOf('ok:') === 0) toast(r.slice(3));
     else toast('Gagal ekspor: ' + String(r).replace(/^err:/, ''), 'err');
@@ -1561,6 +1669,8 @@
     }
     var html = '<p class="-mt-1 mb-2 text-[12px] font-semibold text-mute">Tema hasil ekspor</p>' +
       segHtml('x_theme', '<i class="fa-solid fa-sun mr-1.5"></i>Terang', '<i class="fa-solid fa-moon mr-1.5"></i>Gelap', '#2979FF', '#2979FF') +
+      '<p class="-mt-1 mb-2 text-[12px] font-semibold text-mute">Setelah dibuat</p>' +
+      segHtml('x_mode', '<i class="fa-solid fa-download mr-1.5"></i>Simpan ke Download', '<i class="fa-solid fa-share-nodes mr-1.5"></i>Bagikan', '#2979FF', '#2979FF') +
       '<div class="flex flex-col gap-2.5">' + scopes.map(function (sc, i) {
       return '<div class="card flex items-center gap-2 px-4 py-3"><p class="min-w-0 flex-1 truncate text-[14px] font-bold">' + esc(sc.label) + '</p>' +
         '<button data-x="' + i + '" data-f="png" class="press rounded-full border border-brand/50 bg-brand/10 px-3.5 py-1.5 text-[12px] font-bold text-brandlt">PNG</button>' +
@@ -1569,10 +1679,13 @@
     openSheet('Ekspor riwayat', html, [{ label: 'Tutup', kind: 'ghost' }], function (sh) {
       var tseg = segInit(sh.el, 'x_theme');
       tseg.set(theme === 'light' ? 0 : 1); // bawaannya mengikuti tema aplikasi
+      var mseg = segInit(sh.el, 'x_mode');
+      mseg.set(0); // bawaannya simpan
       $$('button[data-x]', sh.el).forEach(function (b) {
         b.addEventListener('click', function () {
           var sc = scopes[+b.getAttribute('data-x')], f = b.getAttribute('data-f'), dk = tseg.get() === 1;
-          sh.close(function () { exportRun(t, sc.key, f, dk); });
+          var shr = mseg.get() === 1;
+          sh.close(function () { exportRun(t, sc.key, f, dk, shr); });
         });
       });
     });
@@ -1623,7 +1736,7 @@
   }
 
   function addCurrent() {
-    if (ui.tab === 0) debtForm(null); else if (ui.tab === 1) goalForm(null); else if (ui.tab === 2) cashForm(null); else if (wal()) walletForm(null, ui.wtab === 1); else tripForm();
+    if (ui.tab === 0) debtForm(null); else if (ui.tab === 1) goalForm(null); else if (ui.tab === 2) cashForm(null); else if (wal()) walletForm(null, ui.wtab === 1, '', ui.wtab === 1 ? 'in' : ''); else tripForm();
   }
 
   function renderAll() { renderDebts(); renderGoals(); renderCash(); renderWallet(); }
