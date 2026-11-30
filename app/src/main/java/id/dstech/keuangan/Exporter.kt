@@ -12,13 +12,17 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
- * Menyimpan hasil ekspor riwayat Dompet.
+ * Menyimpan (Download/Keuangan) atau membagikan hasil ekspor riwayat Dompet.
  * Halaman digambar oleh HTML (canvas) lalu dikirim ke sini sebagai array PNG base64.
  * PNG: halaman pertama disimpan apa adanya. PDF: tiap PNG menjadi satu halaman A4.
  */
@@ -26,7 +30,7 @@ object Exporter {
     private const val PDF = "application/pdf"
 
     /** Mengembalikan "ok:..." atau "err:...". Dipanggil dari thread JavascriptInterface. */
-    fun export(activity: Activity, pagesJson: String, rawName: String, mime: String): String {
+    fun export(activity: Activity, pagesJson: String, rawName: String, mime: String, share: Boolean): String {
         return try {
             val pages = JSONArray(pagesJson)
             if (pages.length() == 0) return "err:Tidak ada halaman untuk diekspor"
@@ -34,14 +38,14 @@ object Exporter {
 
             val bytes = if (mime == PDF) buildPdf(pages) else Base64.decode(pages.getString(0), Base64.DEFAULT)
 
-            // Salinan di cache untuk dibagikan lewat menu bagikan bawaan HP.
+            // Salinan di cache; dipakai untuk menu bagikan bawaan HP.
             val dir = File(activity.cacheDir, "exports").apply { mkdirs() }
             val file = File(dir, name)
             file.writeBytes(bytes)
 
             // Android 10 ke atas: simpan juga ke Download/Keuangan tanpa izin tambahan.
             var saved = false
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (!share && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, name)
                     put(MediaStore.Downloads.MIME_TYPE, mime)
@@ -53,6 +57,22 @@ object Exporter {
                 }
             }
 
+            // Android 8-9: butuh izin penyimpanan untuk menulis ke folder Download.
+            if (!share && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                val perm = Manifest.permission.WRITE_EXTERNAL_STORAGE
+                if (ContextCompat.checkSelfPermission(activity, perm) != PackageManager.PERMISSION_GRANTED) {
+                    activity.runOnUiThread { ActivityCompat.requestPermissions(activity, arrayOf(perm), 1001) }
+                    return "err:Izinkan akses penyimpanan dulu, lalu ketuk simpan lagi"
+                }
+                @Suppress("DEPRECATION")
+                val out = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Keuangan").apply { mkdirs() }
+                File(out, name).writeBytes(bytes)
+                saved = true
+            }
+
+            // Mode simpan berhasil: selesai, tanpa menu bagikan.
+            if (saved) return "ok:Tersimpan di Download/Keuangan"
+
             val uri = FileProvider.getUriForFile(activity, activity.packageName + ".files", file)
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = mime
@@ -62,7 +82,7 @@ object Exporter {
             activity.runOnUiThread {
                 activity.startActivity(Intent.createChooser(send, "Bagikan atau simpan"))
             }
-            if (saved) "ok:Tersimpan di Download/Keuangan" else "ok:Siap dibagikan"
+            if (share) "ok:Siap dibagikan" else "ok:Siap dibagikan"
         } catch (e: Exception) {
             "err:" + (e.message ?: "Gagal mengekspor")
         }
