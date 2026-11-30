@@ -370,8 +370,8 @@ class MainActivity : Activity() {
 
         /** Ekspor riwayat: pagesJson = array PNG base64, mime = image/png atau application/pdf. */
         @JavascriptInterface
-        fun exportFile(pagesJson: String, name: String, mime: String): String =
-            Exporter.export(this@MainActivity, pagesJson, name, mime)
+        fun exportFile(pagesJson: String, name: String, mime: String, mode: String): String =
+            Exporter.export(this@MainActivity, pagesJson, name, mime, mode == "share")
 
         @JavascriptInterface
         fun clearWallet(): String {
