@@ -65,7 +65,20 @@ jobs:
           sed -i "0,/^version = .*/s//version = \"$SEMVER\"/" src-tauri/Cargo.toml
 
       - name: Pasang Tauri CLI (package.json di root; dipakai juga oleh Gradle saat build Rust)
-        run: npm install --no-audit --no-fund
+        run: |
+          # Dibuat otomatis bila belum ada di repo (Gradle memanggil `npm run tauri` untuk membangun Rust).
+          if [ ! -f package.json ]; then
+            cat > package.json <<'JSON'
+          {
+            "name": "keuangan",
+            "private": true,
+            "version": "0.0.0",
+            "scripts": { "tauri": "tauri" },
+            "devDependencies": { "@tauri-apps/cli": "^2" }
+          }
+          JSON
+          fi
+          npm install --no-audit --no-fund
 
       - name: Siapkan ikon dari logo
         run: |
