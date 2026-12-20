@@ -31,8 +31,8 @@
   .glass {
     background: var(--glass); /* gelap: zinc-900 pada 20%, terang: putih pada 60% */
     border: 1px solid #2979FF; /* batas luar biru supaya kapsul tidak menyatu dengan isi di belakangnya */
-    -webkit-backdrop-filter: blur(24px);
-    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
   }
   .press { transition: transform .18s cubic-bezier(.2,.9,.25,1.4), background-color .2s, border-color .2s, opacity .2s; }
   .press:active { transform: scale(.95); }
