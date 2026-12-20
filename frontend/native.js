@@ -130,6 +130,18 @@
 
   /* Tombol kembali Android ditangani NativePlugin.kt (memanggil window.handleBack). */
 
+  /* Jarak aman status bar / bilah gestur: layout memakai --sat dan --sab (lihat index.html). */
+  function applyInsets() {
+    inv('insets').then(function (r) {
+      if (!r || typeof r.top !== 'number') return;
+      var st = document.documentElement.style;
+      st.setProperty('--sat', r.top + 'px');
+      st.setProperty('--sab', r.bottom + 'px');
+    }).catch(function () {});
+  }
+  window.addEventListener('resize', applyInsets);
+  window.addEventListener('orientationchange', applyInsets);
+
   window.nativeReady = Promise.all([inv('state'), inv('settings'), inv('app_name'), inv('take_pending').catch(function () { return ''; })]).then(function (r) {
     if (r[0]) S = r[0];
     if (r[1]) cfg = { theme: r[1].theme || 'system', wtheme: r[1].wtheme || 'system', lang: r[1].lang || 'system' };
@@ -137,6 +149,8 @@
     if (typeof r[3] === 'string') pendingStr = r[3];
     sortAll();
     applySystemTheme();
+    applyInsets();
+    setTimeout(applyInsets, 500); // setelah tata letak awal selesai
     if (S.email) setTimeout(function () { doPull(false); }, 800);
   }).catch(function (e) { console.error('Gagal memuat data awal:', e); });
 })();
