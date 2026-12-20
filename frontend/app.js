@@ -71,6 +71,7 @@
     t.className = 'animate-toast-in pointer-events-none absolute left-1/2 top-4 z-50 flex max-w-[86%] items-center gap-2 rounded-full border px-4 py-2.5 text-[13px] font-semibold shadow-xl backdrop-blur ' +
       (kind === 'err' ? 'border-neg/40 bg-neg/20 text-neg' : 'border-brand/40 bg-brand/25 text-fg');
     t.innerHTML = '<i class="fa-solid ' + (kind === 'err' ? 'fa-circle-exclamation' : 'fa-circle-check') + '"></i><span>' + esc(msg) + '</span>';
+    t.style.top = 'calc(16px + var(--sat, 0px))';
     layer.appendChild(t);
     setTimeout(function () {
       t.style.transition = 'opacity .3s, transform .3s';
@@ -109,7 +110,7 @@
     wrap.className = 'pointer-events-auto absolute inset-0 flex items-end';
     wrap.innerHTML =
       '<div class="bd absolute inset-0 animate-fade-in bg-black/65 backdrop-blur-sm"></div>' +
-      '<div class="pn animate-sheet-in relative max-h-[88%] w-full overflow-y-auto rounded-t-[28px] border border-b-0 border-line bg-sheet px-5 pb-5 pt-3 shadow-2xl">' +
+      '<div class="pn animate-sheet-in relative max-h-[88%] w-full overflow-y-auto rounded-t-[28px] border border-b-0 border-line bg-sheet px-5 pb-5 pt-3 shadow-2xl" style="padding-bottom: calc(20px + var(--sab, 0px))">' +
       '<div class="mx-auto mb-3 h-1 w-10 rounded-full bg-line"></div>' +
       (title ? '<h2 class="mb-3 text-[18px] font-bold">' + esc(title) + '</h2>' : '') +
       '<div class="body">' + bodyHtml + '</div>' +
@@ -239,7 +240,7 @@
     node._v = to;
     if (node._raf) cancelAnimationFrame(node._raf);
     if (from === to) { node.textContent = rp(to); return; }
-    var t0 = performance.now(), dur = 700;
+    var t0 = performance.now(), dur = 450;
     (function step(t) {
       var k = Math.min(1, (t - t0) / dur);
       var e = 1 - Math.pow(1 - k, 3);
@@ -269,12 +270,12 @@
     if (!ui.enter) return;
     $$(':scope > *', el).forEach(function (c, i) {
       c.classList.add('animate-fade-up');
-      c.style.animationDelay = Math.min(i, 9) * 55 + 'ms';
+      c.style.animationDelay = Math.min(i, 6) * 35 + 'ms';
     });
   }
 
   function summaryCard(label, id, valueCls, icon, i) {
-    return '<div class="card flex-1 animate-fade-up px-3.5 py-3" style="animation-delay:' + (i * 70) + 'ms">' +
+    return '<div class="card flex-1 animate-fade-up px-3.5 py-3" style="animation-delay:' + (i * 40) + 'ms">' +
       '<p class="flex items-center gap-1.5 text-[12px] text-mute"><i class="fa-solid ' + icon + ' text-[11px]"></i>' + label + '</p>' +
       '<p id="' + id + '" class="mt-1 text-[18px] font-bold ' + valueCls + '">Rp 0</p></div>';
   }
@@ -1089,7 +1090,7 @@
     var a = c.animate([
       { height: h + 'px', opacity: 1, transform: 'none', marginBottom: '0px' },
       { height: '0px', opacity: 0, transform: 'translateX(40px)', marginBottom: '-10px', paddingTop: '0px', paddingBottom: '0px' }
-    ], { duration: 320, easing: 'ease-in', fill: 'forwards' });
+    ], { duration: 220, easing: 'ease-in', fill: 'forwards' });
     a.onfinish = done;
   }
 
@@ -1743,7 +1744,7 @@
         s.classList.remove('off');
         if (animate && old !== i) {
           s.animate([{ opacity: 0, transform: 'translateX(' + (i > old ? 30 : -30) + 'px)' }, { opacity: 1, transform: 'none' }],
-            { duration: 380, delay: 90, easing: EASE, fill: 'backwards' });
+            { duration: 260, easing: EASE, fill: 'backwards' });
         }
       } else if (animate && n === old) {
         var a = s.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(' + (i > old ? -26 : 26) + 'px)' }],
@@ -1753,7 +1754,8 @@
     });
     S[i].scrollTop = 0;
     ui.enter = true;
-    renderAll();
+    var sig = renderSig();
+    if (sig !== lastSig) { renderAll(); lastSig = sig; } // data sama seperti render terakhir: tak perlu menggambar ulang empat tab
     settle();
     moveNav(animate);
     var fi = $('#fabicon');
@@ -1767,6 +1769,11 @@
   }
 
   function renderAll() { renderDebts(); renderGoals(); renderCash(); renderWallet(); }
+  var lastSig = '';
+  function renderSig() {
+    var cfgSig = ''; try { cfgSig = N.settings(); } catch (e) { /* pratinjau */ }
+    return new Date().toDateString() + '|' + cfgSig + '|' + ui.filter + '|' + ui.wtab + '|' + JSON.stringify(state);
+  }
 
   window.openTab = function (t, add) {
     sheets.slice().forEach(function (s) { s.close(); });
