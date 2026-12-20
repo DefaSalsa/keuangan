@@ -1,8 +1,12 @@
 """Tambah izin tulis (Android 8-9), FileProvider, dan 4 widget ke AndroidManifest hasil `tauri android init`."""
+import re
 import sys
 
 p = sys.argv[1]
 s = open(p, encoding="utf-8").read()
+
+# Ikon launcher memakai adaptive icon sendiri (tanpa ic_launcher_round bawaan Tauri).
+s = re.sub(r'\s+android:roundIcon="[^"]*"', "", s)
 
 perm = '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n    '
 if "WRITE_EXTERNAL_STORAGE" not in s:
