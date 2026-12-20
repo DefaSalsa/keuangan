@@ -58,7 +58,17 @@ jobs:
 
       - name: Siapkan ikon dari logo
         run: |
-          convert "$LOGO_FOREGROUND" -background "$ICON_BACKGROUND" -alpha remove -alpha off -resize 1024x1024 -gravity center -extent 1024x1024 icon-src.png
+          pip install --quiet pillow
+          python3 - <<'PY'
+          import os
+          from PIL import Image
+          h = os.environ["ICON_BACKGROUND"].lstrip("#")
+          bg = tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+          logo = Image.open(os.environ["LOGO_FOREGROUND"]).convert("RGBA").resize((1024, 1024), Image.LANCZOS)
+          base = Image.new("RGBA", (1024, 1024), bg)
+          base.alpha_composite(logo)
+          base.convert("RGB").save("icon-src.png")
+          PY
           npx --yes @tauri-apps/cli@2 icon icon-src.png
 
       - uses: actions/setup-java@v4
