@@ -51,10 +51,21 @@ jobs:
 
       - name: Terapkan build.env ke tauri.conf.json dan Cargo.toml
         run: |
-          jq --arg n "$APP_NAME" --arg id "$APPLICATION_ID" --arg v "$VERSION_NAME" --argjson min "$MIN_SDK" --argjson code "$VERSION_CODE" \
+          # Tauri/Cargo mewajibkan semver (X.Y.Z): "1.15" jadi "1.15.0", "2" jadi "2.0.0".
+          SEMVER="$(printf '%s' "$VERSION_NAME" | grep -oE '^[0-9]+(\.[0-9]+){0,2}' || true)"
+          [ -n "$SEMVER" ] || SEMVER="1.0.0"
+          case "$(printf '%s' "$SEMVER" | tr -cd '.' | wc -c | tr -d ' ')" in
+            0) SEMVER="$SEMVER.0.0" ;;
+            1) SEMVER="$SEMVER.0" ;;
+          esac
+          echo "Versi: $VERSION_NAME -> $SEMVER (kode $VERSION_CODE)"
+          jq --arg n "$APP_NAME" --arg id "$APPLICATION_ID" --arg v "$SEMVER" --argjson min "$MIN_SDK" --argjson code "$VERSION_CODE" \
             '.productName=$n | .identifier=$id | .version=$v | .app.windows[0].title=$n | .bundle.android.minSdkVersion=$min | .bundle.android.versionCode=$code' \
             src-tauri/tauri.conf.json > /tmp/t.json && mv /tmp/t.json src-tauri/tauri.conf.json
-          sed -i "0,/^version = .*/s//version = \"$VERSION_NAME\"/" src-tauri/Cargo.toml
+          sed -i "0,/^version = .*/s//version = \"$SEMVER\"/" src-tauri/Cargo.toml
+
+      - name: Pasang Tauri CLI (package.json di root; dipakai juga oleh Gradle saat build Rust)
+        run: npm install --no-audit --no-fund
 
       - name: Siapkan ikon dari logo
         run: |
@@ -69,7 +80,7 @@ jobs:
           base.alpha_composite(logo)
           base.convert("RGB").save("icon-src.png")
           PY
-          npx --yes @tauri-apps/cli@2 icon icon-src.png
+          npm run tauri -- icon icon-src.png
 
       - uses: actions/setup-java@v4
         with:
@@ -107,7 +118,7 @@ jobs:
       - name: Inisialisasi proyek Android Tauri
         run: |
           export NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
-          npx --yes @tauri-apps/cli@2 android init --ci
+          npm run tauri -- android init --ci
 
       - name: Pasang kode Kotlin dan resource tambahan (plugin native + widget) ke proyek Android
         run: |
@@ -125,7 +136,7 @@ jobs:
         run: |
           export NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
           FLAG=""; [ "$BUILD_TYPE" = "debug" ] && FLAG="--debug"
-          npx --yes @tauri-apps/cli@2 android build --apk $FLAG --target aarch64 --target armv7 --ci
+          npm run tauri -- android build --apk $FLAG --target aarch64 --target armv7 --ci
 
       - name: Tanda tangan dan ganti nama APK
         run: |
