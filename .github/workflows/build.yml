@@ -142,6 +142,13 @@ jobs:
             sed "s/__PKG__/$APPLICATION_ID/g" "$f" > "$GEN/src/main/java/$PKGPATH/$(basename "$f")"
           done
           cp -r android/res/. "$GEN/src/main/res/"
+          # Ikon launcher sama seperti proyek lama: logo apa adanya (adaptive icon) di atas warna latar dari build.env.
+          RES="$GEN/src/main/res"
+          find "$RES" -name 'ic_launcher*' -delete
+          mkdir -p "$RES/drawable-nodpi" "$RES/mipmap-anydpi" "$RES/values"
+          cp "$LOGO_FOREGROUND" "$RES/drawable-nodpi/ic_launcher_foreground.png"
+          cp android/ic_launcher.xml "$RES/mipmap-anydpi/ic_launcher.xml"
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">%s</color>\n</resources>\n' "$ICON_BACKGROUND" > "$RES/values/ic_launcher_background.xml"
           python3 android/patch_manifest.py "$GEN/src/main/AndroidManifest.xml"
           printf '\n-keep class %s.NativePlugin { *; }\n-keep @app.tauri.annotation.InvokeArg class * { *; }\n-keepclassmembers class * { @app.tauri.annotation.Command <methods>; }\n' "$APPLICATION_ID" >> "$GEN/proguard-rules.pro"
 
