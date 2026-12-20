@@ -57,10 +57,10 @@ module.exports = {
         },
       },
       animation: {
-        'fade-up': 'fadeUp .5s cubic-bezier(.2,.8,.2,1) backwards',
+        'fade-up': 'fadeUp .35s cubic-bezier(.2,.8,.2,1) backwards',
         'fade-in': 'fadeIn .25s ease-out backwards',
         'fade-out': 'fadeOut .2s ease-in forwards',
-        'sheet-in': 'sheetIn .42s cubic-bezier(.2,.9,.25,1) backwards',
+        'sheet-in': 'sheetIn .3s cubic-bezier(.2,.9,.25,1) backwards',
         'sheet-out': 'sheetOut .22s ease-in forwards',
         pop: 'pop .45s cubic-bezier(.2,.9,.25,1.2) backwards',
         shake: 'shake .4s ease-in-out',
