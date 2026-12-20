@@ -8,16 +8,21 @@
   <!-- Keduanya dibuat/disalin saat build oleh workflow (lihat README), tidak ikut di repo -->
   <link rel="stylesheet" href="tailwind.css">
   <link rel="stylesheet" href="fa/css/all.min.css">
+  <style>
+    html, body, button { touch-action: manipulation; }
+    /* Jarak aman status bar / bilah gestur. NativePlugin mengisi nilai pastinya; env() sebagai cadangan. */
+    :root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
+  </style>
 </head>
 <body class="bg-ink font-sans text-fg">
   <div id="app" class="relative h-full w-full overflow-hidden">
 
     <!-- layar masuk -->
-    <div id="auth" class="absolute inset-0 hidden overflow-y-auto px-7"></div>
+    <div id="auth" class="absolute inset-0 hidden overflow-y-auto px-7" style="padding-top: var(--sat); padding-bottom: var(--sab)"></div>
 
     <!-- layar utama -->
     <div id="main" class="absolute inset-0 hidden">
-      <header class="relative z-10 flex items-center px-[18px] pb-2 pt-5">
+      <header class="relative z-10 flex items-center px-[18px] pb-2 pt-5" style="padding-top: calc(20px + var(--sat))">
         <div class="min-w-0 flex-1">
           <h1 id="appname" class="text-[28px] font-bold leading-tight tracking-tight"></h1>
           <p id="email" class="truncate text-[13px] text-mute"></p>
@@ -33,18 +38,18 @@
         </button>
       </header>
 
-      <div id="screens" class="absolute inset-x-0 bottom-0 top-[76px]">
-        <section id="s0" class="screen absolute inset-0 overflow-y-auto px-[18px] pb-[170px] pt-1"></section>
-        <section id="s1" class="screen off absolute inset-0 overflow-y-auto px-[18px] pb-[170px] pt-1"></section>
-        <section id="s2" class="screen off absolute inset-0 overflow-y-auto px-[18px] pb-[170px] pt-1"></section>
-        <section id="s3" class="screen off absolute inset-0 overflow-y-auto px-[18px] pb-[170px] pt-1"></section>
+      <div id="screens" class="absolute inset-x-0 bottom-0 top-[76px]" style="top: calc(76px + var(--sat))">
+        <section id="s0" class="screen absolute inset-0 overflow-y-auto px-[18px] pb-[170px] pt-1" style="padding-bottom: calc(170px + var(--sab))"></section>
+        <section id="s1" class="screen off absolute inset-0 overflow-y-auto px-[18px] pb-[170px] pt-1" style="padding-bottom: calc(170px + var(--sab))"></section>
+        <section id="s2" class="screen off absolute inset-0 overflow-y-auto px-[18px] pb-[170px] pt-1" style="padding-bottom: calc(170px + var(--sab))"></section>
+        <section id="s3" class="screen off absolute inset-0 overflow-y-auto px-[18px] pb-[170px] pt-1" style="padding-bottom: calc(170px + var(--sab))"></section>
       </div>
 
-      <button id="fab" aria-label="Tambah" class="press absolute bottom-[92px] right-[22px] z-20 flex h-[60px] w-[60px] items-center justify-center rounded-full bg-brand text-[24px] text-white">
+      <button id="fab" aria-label="Tambah" style="bottom: calc(92px + var(--sab))" class="press absolute bottom-[92px] right-[22px] z-20 flex h-[60px] w-[60px] items-center justify-center rounded-full bg-brand text-[24px] text-white">
         <i id="fabicon" class="fa-solid fa-plus transition-transform duration-500"></i>
       </button>
 
-      <nav id="nav" class="glass absolute inset-x-[18px] bottom-[18px] z-20 rounded-[40px] p-1.5">
+      <nav id="nav" style="bottom: calc(18px + var(--sab))" class="glass absolute inset-x-[18px] bottom-[18px] z-20 rounded-[40px] p-1.5">
         <div id="pill" class="absolute bottom-1.5 left-0 top-1.5 rounded-[32px] bg-brand" style="width:0"></div>
         <div id="navrow" class="relative z-10 flex items-center">
           <button class="nav press flex flex-col items-center justify-center gap-1 whitespace-nowrap rounded-[32px] py-2 text-[11px] font-semibold leading-none transition-colors duration-300" style="flex:1.5"><i class="fa-solid fa-hand-holding-dollar text-[17px]"></i>Hutang Piutang</button>
