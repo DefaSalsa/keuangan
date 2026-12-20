@@ -15,7 +15,9 @@ import androidx.activity.OnBackPressedCallback
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -139,6 +141,38 @@ class NativePlugin(private val activity: Activity) : Plugin(activity) {
             c.isAppearanceLightNavigationBars = light
         }
         invoke.resolve()
+    }
+
+    /**
+     * Tinggi status bar dan bilah gestur (px CSS) yang benar-benar menutupi WebView, supaya header dan
+     * navigasi tidak mepet. Bila WebView sudah berada di bawah status bar, hasilnya 0.
+     */
+    @Command
+    fun insets(invoke: Invoke) {
+        activity.runOnUiThread {
+            try {
+                val w = web
+                val decor = activity.window.decorView
+                val bars = ViewCompat.getRootWindowInsets(decor)
+                    ?.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                var top = 0
+                var bottom = 0
+                if (w != null && bars != null) {
+                    val loc = IntArray(2)
+                    w.getLocationInWindow(loc)
+                    val below = (decor.height - (loc[1] + w.height)).coerceAtLeast(0)
+                    top = (bars.top - loc[1]).coerceAtLeast(0)
+                    bottom = (bars.bottom - below).coerceAtLeast(0)
+                }
+                val d = activity.resources.displayMetrics.density.toDouble()
+                val o = JSObject()
+                o.put("top", top / d)
+                o.put("bottom", bottom / d)
+                invoke.resolve(o)
+            } catch (e: Exception) {
+                invoke.reject(e.message ?: "Gagal membaca inset")
+            }
+        }
     }
 
     // ------------------------------------------------------------ Ekspor
