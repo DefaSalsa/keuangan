@@ -10,22 +10,22 @@ use tauri::{Manager, State};
 
 type Res = Result<(), String>;
 
-#[tauri::command]
-fn state(s: State<Arc<Store>>) -> Value {
-    s.state()
+#[tauri::command(async)]
+fn state(s: State<Arc<Store>>) -> Result<Value, String> {
+    Ok(s.state())
 }
 
-#[tauri::command]
-fn settings(s: State<Arc<Store>>) -> Value {
-    s.settings()
+#[tauri::command(async)]
+fn settings(s: State<Arc<Store>>) -> Result<Value, String> {
+    Ok(s.settings())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn app_name(app: tauri::AppHandle) -> String {
     app.config().product_name.clone().unwrap_or_else(|| "Keuangan".into())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_setting(s: State<Arc<Store>>, key: String, value: String) -> Res {
     if !matches!(key.as_str(), "theme" | "wtheme" | "lang") {
         return Err("kunci pengaturan tidak dikenal".into());
@@ -35,7 +35,7 @@ fn set_setting(s: State<Arc<Store>>, key: String, value: String) -> Res {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn upsert_debt(s: State<Arc<Store>>, json: Value) -> Res {
     let id = json.get("id").and_then(Value::as_i64).unwrap_or(0);
     s.edit(|d| {
@@ -46,7 +46,7 @@ fn upsert_debt(s: State<Arc<Store>>, json: Value) -> Res {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn delete_debt(s: State<Arc<Store>>, id: i64) -> Res {
     s.edit(|d| {
         remove(&mut d.debts, id);
@@ -56,7 +56,7 @@ fn delete_debt(s: State<Arc<Store>>, id: i64) -> Res {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn upsert_goal(s: State<Arc<Store>>, json: Value) -> Res {
     let id = json.get("id").and_then(Value::as_i64).unwrap_or(0);
     s.edit(|d| {
@@ -67,7 +67,7 @@ fn upsert_goal(s: State<Arc<Store>>, json: Value) -> Res {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn delete_goal(s: State<Arc<Store>>, id: i64) -> Res {
     s.edit(|d| {
         remove(&mut d.goals, id);
@@ -77,7 +77,7 @@ fn delete_goal(s: State<Arc<Store>>, id: i64) -> Res {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn upsert_cash(s: State<Arc<Store>>, json: Value) -> Res {
     let id = json.get("id").and_then(Value::as_i64).unwrap_or(0);
     s.edit(|d| {
@@ -88,7 +88,7 @@ fn upsert_cash(s: State<Arc<Store>>, json: Value) -> Res {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn delete_cash(s: State<Arc<Store>>, id: i64) -> Res {
     s.edit(|d| {
         remove(&mut d.cash, id);
@@ -98,7 +98,7 @@ fn delete_cash(s: State<Arc<Store>>, id: i64) -> Res {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn save_wallet(s: State<Arc<Store>>, json: Value) -> Res {
     s.edit(|d| {
         d.wallet = json;
@@ -108,7 +108,7 @@ fn save_wallet(s: State<Arc<Store>>, json: Value) -> Res {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn clear_wallet(s: State<Arc<Store>>) -> Res {
     s.edit(|d| {
         d.wallet = Value::Null;
@@ -118,7 +118,7 @@ fn clear_wallet(s: State<Arc<Store>>) -> Res {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn save_trips(s: State<Arc<Store>>, json: Value) -> Res {
     s.edit(|d| {
         d.trips = json.as_array().cloned().unwrap_or_default();
@@ -165,6 +165,12 @@ async fn system_theme(app: tauri::AppHandle, light: bool) -> Res {
     native::set_theme(&app, light)
 }
 
+/// Jarak aman status bar dan bilah gestur untuk tata letak (px CSS).
+#[tauri::command]
+async fn insets(app: tauri::AppHandle) -> Result<Value, String> {
+    native::insets(&app)
+}
+
 /// Tab yang diminta lewat widget ("tab,add"), kosong bila tidak ada.
 #[tauri::command]
 async fn take_pending(app: tauri::AppHandle) -> Result<String, String> {
@@ -172,7 +178,7 @@ async fn take_pending(app: tauri::AppHandle) -> Result<String, String> {
 }
 
 /// Keluar akun: kosongkan data lokal seperti versi Kotlin, pengaturan tema/bahasa dipertahankan.
-#[tauri::command]
+#[tauri::command(async)]
 fn logout(s: State<Arc<Store>>) -> Res {
     s.edit(|d| {
         d.session = None;
@@ -202,7 +208,7 @@ pub fn run() {
             state, settings, app_name, set_setting,
             upsert_debt, delete_debt, upsert_goal, delete_goal,
             upsert_cash, delete_cash, save_wallet, clear_wallet, save_trips,
-            login, register, reset, pull, export_file, system_theme, take_pending, logout
+            login, register, reset, pull, export_file, system_theme, take_pending, insets, logout
         ])
         .run(tauri::generate_context!())
         .expect("gagal menjalankan aplikasi");
