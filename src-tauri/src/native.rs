@@ -96,6 +96,20 @@ pub fn set_theme(app: &AppHandle, light: bool) -> Result<(), String> {
     }
 }
 
+/// Jarak status bar / bilah gestur yang menutupi WebView, dalam px CSS: {"top", "bottom"}.
+pub fn insets(app: &AppHandle) -> Result<Value, String> {
+    #[cfg(target_os = "android")]
+    {
+        let h = app.state::<Handle>();
+        h.0.run_mobile_plugin::<Value>("insets", serde_json::json!({})).map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(serde_json::json!({"top": 0, "bottom": 0}))
+    }
+}
+
 /// Tab yang diminta widget ("tab,add") atau teks kosong; dibaca sekali lalu dikosongkan.
 pub fn take_pending(app: &AppHandle) -> Result<String, String> {
     #[cfg(target_os = "android")]
