@@ -1,0 +1,188 @@
+name: Build APK (Rust + Tauri)
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Muat konfigurasi dari build.env
+        run: grep -vE '^\s*(#|$)' build.env >> "$GITHUB_ENV"
+
+      - name: Pasang keystore (Secret KEYSTORE_BASE64, atau file keystore.b64)
+        env:
+          SECRET_KS: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          KS="$SECRET_KS"
+          if [ -z "$KS" ] && [ -f keystore.b64 ]; then KS="$(cat keystore.b64)"; fi
+          if [ -n "$KS" ]; then
+            printf '%s' "$KS" | tr -d ' \r\n' | base64 -d > keystore.jks
+            echo "BUILD_TYPE=release" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Keystore kosong, APK dibuild sebagai debug."
+            echo "BUILD_TYPE=debug" >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Susun dist (frontend + Tailwind + Font Awesome, jalan offline)
+        run: |
+          mkdir -p dist
+          cp -r frontend/. dist/
+          cd web
+          npm install --no-audit --no-fund --no-save tailwindcss@3.4.17 @fortawesome/fontawesome-free@6.5.2
+          npx tailwindcss -c tailwind.config.js -i input.css -o ../dist/tailwind.css --minify
+          mkdir -p ../dist/fa/css ../dist/fa/webfonts
+          cp node_modules/@fortawesome/fontawesome-free/css/all.min.css ../dist/fa/css/
+          cp node_modules/@fortawesome/fontawesome-free/webfonts/*.woff2 ../dist/fa/webfonts/
+          test -s ../dist/tailwind.css && test -s ../dist/fa/css/all.min.css
+
+      - name: Terapkan build.env ke tauri.conf.json dan Cargo.toml
+        run: |
+          # Tauri/Cargo mewajibkan semver (X.Y.Z): "1.15" jadi "1.15.0", "2" jadi "2.0.0".
+          SEMVER="$(printf '%s' "$VERSION_NAME" | grep -oE '^[0-9]+(\.[0-9]+){0,2}' || true)"
+          [ -n "$SEMVER" ] || SEMVER="1.0.0"
+          case "$(printf '%s' "$SEMVER" | tr -cd '.' | wc -c | tr -d ' ')" in
+            0) SEMVER="$SEMVER.0.0" ;;
+            1) SEMVER="$SEMVER.0" ;;
+          esac
+          echo "Versi: $VERSION_NAME -> $SEMVER (kode $VERSION_CODE)"
+          jq --arg n "$APP_NAME" --arg id "$APPLICATION_ID" --arg v "$SEMVER" --argjson min "$MIN_SDK" --argjson code "$VERSION_CODE" \
+            '.productName=$n | .identifier=$id | .version=$v | .app.windows[0].title=$n | .bundle.android.minSdkVersion=$min | .bundle.android.versionCode=$code' \
+            src-tauri/tauri.conf.json > /tmp/t.json && mv /tmp/t.json src-tauri/tauri.conf.json
+          sed -i "0,/^version = .*/s//version = \"$SEMVER\"/" src-tauri/Cargo.toml
+
+      - name: Pasang Tauri CLI (package.json di root; dipakai juga oleh Gradle saat build Rust)
+        run: |
+          # Dibuat otomatis bila belum ada di repo (Gradle memanggil `npm run tauri` untuk membangun Rust).
+          if [ ! -f package.json ]; then
+            cat > package.json <<'JSON'
+          {
+            "name": "keuangan",
+            "private": true,
+            "version": "0.0.0",
+            "scripts": { "tauri": "tauri" },
+            "devDependencies": { "@tauri-apps/cli": "^2" }
+          }
+          JSON
+          fi
+          npm install --no-audit --no-fund
+
+      - name: Siapkan ikon dari logo
+        run: |
+          pip install --quiet pillow
+          python3 - <<'PY'
+          import os
+          from PIL import Image
+          h = os.environ["ICON_BACKGROUND"].lstrip("#")
+          bg = tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+          logo = Image.open(os.environ["LOGO_FOREGROUND"]).convert("RGBA").resize((1024, 1024), Image.LANCZOS)
+          base = Image.new("RGBA", (1024, 1024), bg)
+          base.alpha_composite(logo)
+          base.convert("RGB").save("icon-src.png")
+          PY
+          npm run tauri -- icon icon-src.png
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Pasang google-services.json dan identitas aplikasi untuk Firebase
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Secret GOOGLE_SERVICES_JSON belum diisi (isi file google-services.json dari Firebase)."
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > src-tauri/google-services.json
+          echo "ANDROID_PACKAGE=$APPLICATION_ID" >> "$GITHUB_ENV"
+          # Kunci API yang dibatasi ke aplikasi Android butuh SHA-1 sertifikat penanda tangan pada tiap permintaan REST.
+          if [ -f keystore.jks ]; then
+            SHA1="$(keytool -list -v -keystore keystore.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" | grep -m1 'SHA1:' | sed 's/.*SHA1: *//' | tr -d ':')"
+            echo "ANDROID_CERT_SHA1=$SHA1" >> "$GITHUB_ENV"
+          fi
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-${{ env.ANDROID_PLATFORM }} build-tools;${{ env.BUILD_TOOLS_VERSION }} ndk;${{ env.NDK_VERSION }}"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Inisialisasi proyek Android Tauri
+        run: |
+          export NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
+          npm run tauri -- android init --ci
+
+      - name: Pasang kode Kotlin dan resource tambahan (plugin native + widget) ke proyek Android
+        run: |
+          GEN=src-tauri/gen/android/app
+          PKGPATH="${APPLICATION_ID//.//}"
+          mkdir -p "$GEN/src/main/java/$PKGPATH" "$GEN/src/main/res"
+          for f in android/kotlin/*.kt; do
+            sed "s/__PKG__/$APPLICATION_ID/g" "$f" > "$GEN/src/main/java/$PKGPATH/$(basename "$f")"
+          done
+          cp -r android/res/. "$GEN/src/main/res/"
+          # Ikon launcher sama seperti proyek lama: logo apa adanya (adaptive icon) di atas warna latar dari build.env.
+          RES="$GEN/src/main/res"
+          find "$RES" -name 'ic_launcher*' -delete
+          mkdir -p "$RES/drawable-nodpi" "$RES/mipmap-anydpi" "$RES/values"
+          cp "$LOGO_FOREGROUND" "$RES/drawable-nodpi/ic_launcher_foreground.png"
+          cp android/ic_launcher.xml "$RES/mipmap-anydpi/ic_launcher.xml"
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">%s</color>\n</resources>\n' "$ICON_BACKGROUND" > "$RES/values/ic_launcher_background.xml"
+          python3 android/patch_manifest.py "$GEN/src/main/AndroidManifest.xml"
+          printf '\n-keep class %s.NativePlugin { *; }\n-keep @app.tauri.annotation.InvokeArg class * { *; }\n-keepclassmembers class * { @app.tauri.annotation.Command <methods>; }\n' "$APPLICATION_ID" >> "$GEN/proguard-rules.pro"
+
+      - name: Build APK (${{ env.BUILD_TYPE }})
+        run: |
+          export NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
+          FLAG=""; [ "$BUILD_TYPE" = "debug" ] && FLAG="--debug"
+          npm run tauri -- android build --apk $FLAG --target aarch64 --target armv7 --ci
+
+      - name: Tanda tangan dan ganti nama APK
+        run: |
+          mkdir -p dist-apk
+          APK_FILE="$(printf '%s' "${APP_NAME}-${VERSION_NAME}" | tr ' ' '_')"
+          echo "APK_FILE=${APK_FILE}" >> "$GITHUB_ENV"
+          SRC="$(find src-tauri/gen/android -path '*outputs/apk*' -name '*.apk' | grep -i "$BUILD_TYPE" | head -1)"
+          test -n "$SRC"
+          if [ "$BUILD_TYPE" = "release" ]; then
+            BT="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
+            "$BT/zipalign" -p -f 4 "$SRC" /tmp/aligned.apk
+            "$BT/apksigner" sign --ks keystore.jks --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass "pass:${KEYSTORE_PASSWORD}" --key-pass "pass:${KEY_PASSWORD:-$KEYSTORE_PASSWORD}" \
+              --out "dist-apk/${APK_FILE}.apk" /tmp/aligned.apk
+          else
+            cp "$SRC" "dist-apk/${APK_FILE}.apk"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APK_FILE }}
+          path: dist-apk/*.apk
+          if-no-files-found: error
+
+      - name: Buat GitHub Release (hanya untuk tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist-apk/*.apk
