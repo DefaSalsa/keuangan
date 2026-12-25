@@ -1,0 +1,12 @@
+dist/
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/icons/
+src-tauri/Cargo.lock.bak
+frontend/tailwind.css
+frontend/fa/
+icon-src.png
+*.apk
+*.jks
+.DS_Store
