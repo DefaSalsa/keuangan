@@ -12,6 +12,8 @@ object Tr {
         "Tunai" to arrayOf("Cash", "Tunai", "Tunai"),
         "Tabungan" to arrayOf("Savings", "Tabungan", "Tabungan"),
         "Dompet" to arrayOf("Wallet", "Dompet", "Dompét"),
+        "Pelanggan" to arrayOf("Customers", "Pelanggan", "Palanggan"),
+        "Belum ada data pelanggan. Ketuk untuk membuka." to arrayOf("No customer data yet. Tap to open.", "Durung ana data pelanggan. Pencet kanggo mbukak.", "Teu acan aya data palanggan. Ketok pikeun muka."),
         "Hutang" to arrayOf("Debts", "Utang", "Hutang"),
         "Piutang" to arrayOf("Receivables", "Piutang", "Piutang"),
         "Tidak ada catatan" to arrayOf("No records", "Ora ana cathetan", "Teu aya catetan"),
