@@ -317,7 +317,7 @@
       '<div id=\"sd_list\" class=\"mt-4 flex flex-col gap-2.5\"></div>';
 
     S[5].innerHTML =
-      '<div id=\"p_head\" class=\"pt-1\"></div>' + fieldHtml('p_q', 'fa-magnifying-glass', 'Cari nama, nomor, atau catatan') +
+      '<div id=\"p_head\" class=\"pt-1\"></div>' + '<div class="mt-4">' + fieldHtml('p_q', 'fa-magnifying-glass', 'Cari nama, nomor, atau catatan') + '</div>' +
       '<div id=\"p_list\" class=\"mt-2 flex flex-col gap-2.5\"></div>';
 
     S[3].innerHTML =
@@ -350,7 +350,7 @@
       var k = e.target.closest('[data-kopt]'); if (k) { categoryOptions(+k.getAttribute('data-kopt')); return; }
       var c = e.target.closest('[data-cat]'); if (c) { ui.pcat = +c.getAttribute('data-cat'); ui.pq = ''; $('#p_q').value = ''; renderPelanggan(); return; }
       var cp = e.target.closest('[data-copy]'); if (cp) { copyNumber(+cp.getAttribute('data-copy')); return; }
-      var p = e.target.closest('[data-pid]'); if (p) entryOptions(+p.getAttribute('data-pid'));
+      var p = e.target.closest('[data-pid]'); if (p) pelOptions(+p.getAttribute('data-pid'));
     });
     wseg = segInit(S[3], 'w_mode', function (v) { ui.wtab = v; ui.enter = true; renderWallet(); settle(); });
     $('#w_list').addEventListener('click', function (e) {
@@ -1223,7 +1223,7 @@
       if (!pkatList().length) { el.innerHTML = emptyHtml('fa-address-book', 'Belum ada kategori.<br>Ketuk <b class="text-brandlt">+</b> untuk membuat, misalnya Nomor HP atau Token Listrik.'); return; }
       el.innerHTML = pkatList().slice().sort(byName).map(function (c) {
         return '<div data-cat="' + c.id + '" class="card press flex cursor-pointer items-center gap-3 px-4 py-3.5">' +
-          '<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brandlt"><i class="fa-solid fa-folder"></i></div>' +
+          '<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brandlt"><i class="fa-solid fa-' + pkatIcon(c) + '"></i></div>' +
           '<div class="min-w-0 flex-1"><p class="truncate text-[15px] font-bold">' + esc(c.name) + '</p><p class="text-[12px] text-mute">' + pelCount(c.id) + ' data</p></div>' +
           '<button data-kopt="' + c.id + '" aria-label="Menu" class="press flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-note"><i class="fa-solid fa-ellipsis"></i></button></div>';
       }).join('');
@@ -1249,10 +1249,20 @@
   }
 
   /** Tombol + di tab Pelanggan: di dalam kategori = data baru; di daftar kategori = kategori baru. */
-  function pelangganAdd() { if (ui.pcat) entryForm(null, ui.pcat); else categoryForm(null); }
+  function pelangganAdd() { if (ui.pcat) pelForm(null, ui.pcat); else categoryForm(null); }
+
+  var PKAT_ICONS = ['folder', 'mobile-screen', 'phone', 'bolt', 'wifi', 'droplet', 'tv', 'fire-flame-simple', 'gamepad', 'wallet', 'building-columns', 'heart-pulse',
+    'car', 'motorcycle', 'house', 'graduation-cap', 'shield-halved', 'bag-shopping'];
+  /** Hanya ikon dari daftar di atas yang digambar (data bisa datang dari cloud). */
+  function pkatIcon(c) { return PKAT_ICONS.indexOf(c.icon) >= 0 ? c.icon : 'folder'; }
 
   function categoryForm(c) {
-    openSheet(c ? 'Ubah kategori' : 'Kategori baru', fieldHtml('f_cname', 'fa-folder', 'Nama kategori (mis. Nomor HP)'), [
+    var chosen = c ? pkatIcon(c) : 'folder';
+    var picker = '<p class="mb-2 pl-1 text-[12px] font-semibold text-mute">Ikon kategori</p><div id="f_cicons" class="mb-3 grid grid-cols-6 gap-2">' +
+      PKAT_ICONS.map(function (n) {
+        return '<button type="button" data-ic="' + n + '" class="press flex h-11 items-center justify-center rounded-xl border border-line bg-surface text-[17px] text-note"><i class="fa-solid fa-' + n + '"></i></button>';
+      }).join('') + '</div>';
+    openSheet(c ? 'Ubah kategori' : 'Kategori baru', fieldHtml('f_cname', 'fa-folder', 'Nama kategori (mis. Nomor HP)') + picker, [
       { label: 'Batal', kind: 'ghost' },
       { label: 'Simpan', kind: 'primary', fn: function (sh) {
         clearErr(sh);
@@ -1260,17 +1270,29 @@
         if (!name) return fieldErr(sh, 'f_cname', 'Isi nama kategori');
         var dup = pkatList().some(function (x) { return (!c || x.id !== c.id) && x.name.toLowerCase() === name.toLowerCase(); });
         if (dup) return fieldErr(sh, 'f_cname', 'Kategori itu sudah ada');
-        var o = { id: c ? c.id : Date.now(), name: name };
+        var o = { id: c ? c.id : Date.now(), name: name, icon: chosen };
         if (!call(function () { return N.upsertKategori(JSON.stringify(o)); })) return false;
         renderAll(); toast(c ? 'Perubahan disimpan' : 'Kategori dibuat');
       } }
-    ], function (sh) { if (c) $('#f_cname', sh.el).value = c.name; });
+    ], function (sh) {
+      var btns = $$('#f_cicons button', sh.el);
+      function paint() {
+        btns.forEach(function (b) {
+          var on = b.getAttribute('data-ic') === chosen;
+          b.classList.toggle('bg-brand', on); b.classList.toggle('text-white', on); b.classList.toggle('border-brand', on);
+          b.classList.toggle('bg-surface', !on); b.classList.toggle('text-note', !on); b.classList.toggle('border-line', !on);
+        });
+      }
+      btns.forEach(function (b) { b.addEventListener('click', function () { chosen = b.getAttribute('data-ic'); paint(); }); });
+      paint();
+      if (c) $('#f_cname', sh.el).value = c.name;
+    });
   }
 
   function categoryOptions(id) {
     var c = pkatById(id); if (!c) return;
     optionsSheet(c.name, pelCount(c.id) + ' data', [
-      { icon: 'fa-pen', label: 'Ubah nama', fn: function () { categoryForm(c); } },
+      { icon: 'fa-pen', label: 'Ubah', fn: function () { categoryForm(c); } },
       { icon: 'fa-trash', label: 'Hapus kategori', danger: true, fn: function () {
         confirmSheet('Hapus kategori?', 'Semua data di dalam "' + c.name + '" ikut terhapus.', 'Hapus', function () {
           if (!call(function () { return N.deleteKategori(String(c.id)); })) return;
@@ -1281,7 +1303,7 @@
     ]);
   }
 
-  function entryForm(e, catId) {
+  function pelForm(e, catId) {
     var html = fieldHtml('f_pname', 'fa-user', 'Nama (mis. Mama, Kantor)') + fieldHtml('f_pvalue', 'fa-hashtag', 'Nomor atau ID pelanggan') +
       fieldHtml('f_pnote', 'fa-note-sticky', 'Catatan (opsional)');
     openSheet(e ? 'Ubah data' : 'Tambah data', html, [
@@ -1322,10 +1344,10 @@
     else fallback();
   }
 
-  function entryOptions(id) {
+  function pelOptions(id) {
     var e = pelList().filter(function (x) { return x.id === id; })[0]; if (!e) return;
     optionsSheet(e.name, e.value, [
-      { icon: 'fa-pen', label: 'Ubah', fn: function () { entryForm(e); } },
+      { icon: 'fa-pen', label: 'Ubah', fn: function () { pelForm(e); } },
       { icon: 'fa-trash', label: 'Hapus', danger: true, fn: function () {
         confirmSheet('Hapus data?', 'Data pelanggan ini akan dihapus.', 'Hapus', function () {
           if (!call(function () { return N.deletePelanggan(String(e.id)); })) return;
