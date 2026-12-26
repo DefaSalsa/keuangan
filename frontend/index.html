@@ -12,6 +12,8 @@
     html, body, button { touch-action: manipulation; }
     /* Jarak aman status bar / bilah gestur. NativePlugin mengisi nilai pastinya; env() sebagai cadangan. */
     :root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
+    /* Menekan tombol di dalam kartu (salin, menu) hanya mengecilkan tombolnya, bukan kartunya. */
+    .card.press:has(button:active) { transform: none; }
   </style>
 </head>
 <body class="bg-ink font-sans text-fg">
