@@ -343,12 +343,12 @@
     $('#sd_set').addEventListener('click', sedekahSettings);
     $('#p_q').addEventListener('input', function (e) { ui.pq = e.target.value; renderPelanggan(); });
     $('#p_head').addEventListener('click', function (e) {
-      if (e.target.closest('#p_back')) { ui.pcat = null; ui.pq = ''; $('#p_q').value = ''; renderPelanggan(); return; }
+      if (e.target.closest('#p_back')) { ui.pcat = null; ui.pq = ''; $('#p_q').value = ''; pelGo(-1); return; }
       if (e.target.closest('#p_cmenu')) categoryOptions(ui.pcat);
     });
     $('#p_list').addEventListener('click', function (e) {
       var k = e.target.closest('[data-kopt]'); if (k) { categoryOptions(+k.getAttribute('data-kopt')); return; }
-      var c = e.target.closest('[data-cat]'); if (c) { ui.pcat = +c.getAttribute('data-cat'); ui.pq = ''; $('#p_q').value = ''; renderPelanggan(); return; }
+      var c = e.target.closest('[data-cat]'); if (c) { ui.pcat = +c.getAttribute('data-cat'); ui.pq = ''; $('#p_q').value = ''; pelGo(1); return; }
       var cp = e.target.closest('[data-copy]'); if (cp) { copyNumber(+cp.getAttribute('data-copy')); return; }
       var p = e.target.closest('[data-pid]'); if (p) pelOptions(+p.getAttribute('data-pid'));
     });
@@ -1137,7 +1137,7 @@
     if (!list.length) { el.innerHTML = emptyHtml('fa-hand-holding-heart', 'Belum ada sedekah.<br>Ketuk <b class="text-brandlt">+</b> untuk mencatat.'); return; }
     el.innerHTML = list.map(function (e) {
       var left = Math.max(1, Math.ceil((e.at + ms - now) / 60000));
-      return '<div class="card flex items-center gap-3 px-4 py-3.5">' +
+      return '<div data-id="' + e.id + '" class="card flex items-center gap-3 px-4 py-3.5">' +
         '<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brandlt"><i class="fa-solid fa-hand-holding-heart"></i></div>' +
         '<div class="min-w-0 flex-1"><p class="truncate text-[15px] font-bold">' + esc(e.note || 'Sedekah') + '</p>' +
         '<p class="text-[12px] text-mute">' + dateId(e.at) + ' ' + timeId(e.at) + ' • hilang dalam ' + sedekahText(left) + '</p></div>' +
@@ -1159,7 +1159,7 @@
         if (a > cashTotal()) return fieldErr(sh, 'f_amt', 'Melebihi saldo tunai');
         var now = Date.now();
         if (!call(function () { return N.addSedekah(JSON.stringify({ id: now, amount: a, note: note, at: now })); })) return false;
-        renderAll(); toast('Sedekah dicatat');
+        renderAll(); popCard('#sd_list [data-id="' + now + '"]'); toast('Sedekah dicatat');
       } }
     ], function (sh) { moneyBind($('#f_amt', sh.el)); });
   }
@@ -1222,7 +1222,7 @@
     if (!cat && !q) {
       if (!pkatList().length) { el.innerHTML = emptyHtml('fa-address-book', 'Belum ada kategori.<br>Ketuk <b class="text-brandlt">+</b> untuk membuat, misalnya Nomor HP atau Token Listrik.'); return; }
       el.innerHTML = pkatList().slice().sort(byName).map(function (c) {
-        return '<div data-cat="' + c.id + '" class="card press flex cursor-pointer items-center gap-3 px-4 py-3.5">' +
+        return '<div data-id="' + c.id + '" data-cat="' + c.id + '" class="card press flex cursor-pointer items-center gap-3 px-4 py-3.5">' +
           '<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brandlt"><i class="fa-solid fa-' + pkatIcon(c) + '"></i></div>' +
           '<div class="min-w-0 flex-1"><p class="truncate text-[15px] font-bold">' + esc(c.name) + '</p><p class="text-[12px] text-mute">' + pelCount(c.id) + ' data</p></div>' +
           '<button data-kopt="' + c.id + '" aria-label="Menu" class="press flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-note"><i class="fa-solid fa-ellipsis"></i></button></div>';
@@ -1238,7 +1238,7 @@
     }
     el.innerHTML = rows.map(function (x) {
       var c = pkatById(x.cat);
-      return '<div data-pid="' + x.id + '" class="card press flex cursor-pointer items-center gap-3 px-4 py-3.5">' +
+      return '<div data-id="' + x.id + '" data-pid="' + x.id + '" class="card press flex cursor-pointer items-center gap-3 px-4 py-3.5">' +
         '<div class="min-w-0 flex-1"><p class="truncate text-[15px] font-bold">' + esc(x.name) + '</p>' +
         '<p class="truncate text-[13px] text-note">' + esc(x.value) + '</p>' +
         (x.note ? '<p class="truncate text-[12px] text-mute">' + esc(x.note) + '</p>' : '') +
@@ -1246,6 +1246,19 @@
         '<button data-copy="' + x.id + '" aria-label="Salin nomor" class="press flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-brand/50 bg-brand/10 text-brandlt"><i class="fa-solid fa-copy"></i></button></div>';
     }).join('');
     stagger(el);
+  }
+
+  /** Masuk / keluar kategori: isi bergeser dari samping (dir 1 = masuk, -1 = kembali) dan kartu muncul berurutan. */
+  function pelGo(dir) {
+    ui.enter = true; renderPelanggan(); settle();
+    [$('#p_head'), $('#p_list')].forEach(function (el) {
+      el.animate([{ opacity: 0, transform: 'translateX(' + (dir * 34) + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: EASE });
+    });
+  }
+  /** Kartu yang baru ditambahkan atau diubah muncul dengan sedikit pantulan. */
+  function popCard(sel) {
+    var c = $(sel);
+    if (c) c.animate([{ opacity: 0, transform: 'translateY(16px) scale(.94)' }, { opacity: 1, transform: 'scale(1.02)' }, { transform: 'none' }], { duration: 360, easing: 'ease-out' });
   }
 
   /** Tombol + di tab Pelanggan: di dalam kategori = data baru; di daftar kategori = kategori baru. */
@@ -1272,7 +1285,7 @@
         if (dup) return fieldErr(sh, 'f_cname', 'Kategori itu sudah ada');
         var o = { id: c ? c.id : Date.now(), name: name, icon: chosen };
         if (!call(function () { return N.upsertKategori(JSON.stringify(o)); })) return false;
-        renderAll(); toast(c ? 'Perubahan disimpan' : 'Kategori dibuat');
+        renderAll(); popCard('#p_list [data-id="' + o.id + '"]'); toast(c ? 'Perubahan disimpan' : 'Kategori dibuat');
       } }
     ], function (sh) {
       var btns = $$('#f_cicons button', sh.el);
@@ -1281,6 +1294,7 @@
           var on = b.getAttribute('data-ic') === chosen;
           b.classList.toggle('bg-brand', on); b.classList.toggle('text-white', on); b.classList.toggle('border-brand', on);
           b.classList.toggle('bg-surface', !on); b.classList.toggle('text-note', !on); b.classList.toggle('border-line', !on);
+          if (on) b.animate([{ transform: 'scale(.85)' }, { transform: 'scale(1.1)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'ease-out' });
         });
       }
       btns.forEach(function (b) { b.addEventListener('click', function () { chosen = b.getAttribute('data-ic'); paint(); }); });
@@ -1295,9 +1309,14 @@
       { icon: 'fa-pen', label: 'Ubah', fn: function () { categoryForm(c); } },
       { icon: 'fa-trash', label: 'Hapus kategori', danger: true, fn: function () {
         confirmSheet('Hapus kategori?', 'Semua data di dalam "' + c.name + '" ikut terhapus.', 'Hapus', function () {
-          if (!call(function () { return N.deleteKategori(String(c.id)); })) return;
-          if (ui.pcat === c.id) { ui.pcat = null; ui.pq = ''; }
-          renderAll(); toast('Kategori dihapus');
+          var inside = ui.pcat === c.id;
+          function hapus() {
+            if (!call(function () { return N.deleteKategori(String(c.id)); })) return;
+            if (inside) { ui.pcat = null; ui.pq = ''; $('#p_q').value = ''; }
+            renderAll(); if (inside) pelGo(-1);
+            toast('Kategori dihapus');
+          }
+          if (inside) hapus(); else removeCard('#p_list', c.id, hapus);
         });
       } }
     ]);
@@ -1315,7 +1334,7 @@
         if (!value) return fieldErr(sh, 'f_pvalue', 'Isi nomor atau ID pelanggan');
         var o = { id: e ? e.id : Date.now(), cat: e ? e.cat : catId, name: name, value: value, note: note, copies: e ? (e.copies || 0) : 0 };
         if (!call(function () { return N.upsertPelanggan(JSON.stringify(o)); })) return false;
-        renderAll(); toast(e ? 'Perubahan disimpan' : 'Data ditambahkan');
+        renderAll(); popCard('#p_list [data-id="' + o.id + '"]'); toast(e ? 'Perubahan disimpan' : 'Data ditambahkan');
       } }
     ], function (sh) {
       if (e) { $('#f_pname', sh.el).value = e.name; $('#f_pvalue', sh.el).value = e.value; $('#f_pnote', sh.el).value = e.note || ''; }
@@ -1327,6 +1346,12 @@
     var e = pelList().filter(function (x) { return x.id === id; })[0]; if (!e) return;
     function done() {
       toast('Nomor disalin');
+      var ic = $('#p_list [data-copy="' + id + '"] i');
+      if (ic) {
+        ic.className = 'fa-solid fa-check';
+        ic.parentNode.animate([{ transform: 'scale(.8)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 320, easing: 'ease-out' });
+        setTimeout(function () { ic.className = 'fa-solid fa-copy'; }, 1200);
+      }
       // hitung pemakaian supaya widget menaruh yang paling sering disalin di atas
       var cur = pelList().filter(function (x) { return x.id === id; })[0]; if (!cur) return;
       var o = Object.assign({}, cur, { copies: (cur.copies || 0) + 1 });
@@ -1350,8 +1375,10 @@
       { icon: 'fa-pen', label: 'Ubah', fn: function () { pelForm(e); } },
       { icon: 'fa-trash', label: 'Hapus', danger: true, fn: function () {
         confirmSheet('Hapus data?', 'Data pelanggan ini akan dihapus.', 'Hapus', function () {
-          if (!call(function () { return N.deletePelanggan(String(e.id)); })) return;
-          renderAll(); toast('Data dihapus');
+          removeCard('#p_list', e.id, function () {
+            if (!call(function () { return N.deletePelanggan(String(e.id)); })) return;
+            renderAll(); toast('Data dihapus');
+          });
         });
       } }
     ]);
@@ -2045,7 +2072,7 @@
 
   window.handleBack = function () {
     if (sheets.length) { sheets[sheets.length - 1].close(); return true; }
-    if (ui.tab === 5 && ui.pcat) { ui.pcat = null; ui.pq = ''; renderPelanggan(); return true; }
+    if (ui.tab === 5 && ui.pcat) { ui.pcat = null; ui.pq = ''; $('#p_q').value = ''; pelGo(-1); return true; }
     if (ui.tab !== 0 && !$('#main').classList.contains('hidden')) { showTab(0, true); return true; }
     return false;
   };
@@ -2142,6 +2169,7 @@
       var half = tip.offsetWidth / 2;
       tip.style.left = Math.min(Math.max(r.left + r.width / 2 - box.left, half + 6), box.width - half - 6) + 'px';
       tip.style.top = (nav.getBoundingClientRect().top - box.top - 8) + 'px';
+      tip.animate([{ opacity: 0, transform: 'translate(-50%,-70%) scale(.85)' }, { opacity: 1, transform: 'translate(-50%,-100%) scale(1)' }], { duration: 180, easing: 'ease-out' });
     }
     /** Ikon di bawah jari; jari di luar ujung bar dianggap ikon paling tepi. */
     function indexAt(x) {
